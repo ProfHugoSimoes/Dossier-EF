@@ -77,6 +77,10 @@
   .grid-4{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
   .grid-5{display:grid;grid-template-columns:repeat(5,1fr);gap:12px}
   .grid-5>*{min-width:0}
+  .grid-6{display:grid;grid-template-columns:1fr 1fr 1fr 1.2fr 1fr 2fr;gap:12px}
+  .grid-6>*{min-width:0}
+  @media(max-width:1100px){.grid-6{grid-template-columns:repeat(5,1fr)}.grid-6>:last-child{grid-column:span 5}}
+  @media(max-width:600px){.grid-6{grid-template-columns:repeat(6,1fr)}.grid-6>*{grid-column:span 2}.grid-6>:nth-child(4),.grid-6>:nth-child(5){grid-column:span 3}.grid-6>:last-child{grid-column:span 6}}
   @media(max-width:600px){.grid-5{grid-template-columns:repeat(2,1fr)}.grid-5>:last-child{grid-column:span 2}}
   /* Painel (computador): páginas de Modalidades e Avaliação compactas, sem scroll vertical */
   .painel-compacto .card{margin-bottom:0!important;padding:10px 12px!important}
@@ -3395,6 +3399,13 @@ function renderPainel(){
   const totalTurmas=S.turmas.length;
   const totalAlunos=S.turmas.reduce((s,t)=>s+t.alunos.length,0);
   const totalPrevistas=S.turmas.reduce((s,t)=>{const p=getAulasPrevistas(t.id);return s+p.s1+p.s2;},0);
+  const totalPrevistasHoje=S.turmas.reduce((s,t)=>s+getAulasPrevistasAteHoje(t.id),0);
+  const _cntMod=(m)=>{const v=modsBySem[m];return v?(v.s1+v.s2):0;};
+  const _nGreve=_cntMod('Greve');
+  const _nProCiv=_cntMod('Encerrada - ProCiv');
+  const _nPAA=_cntMod('At. PAA');
+  const _nFaltasProf=Math.max(0,totalPrevistasHoje-totalAulas); // previstas até hoje ainda sem sumário
+  const totalLecionadas=Math.max(0,totalAulas-_nGreve-_nProCiv-_nPAA);
 
   function renderModGrid(entries, totalSem, color, colorBg){
     if(!entries.length) return `<div style="font-size:12px;color:var(--gray);padding:8px 0;font-style:italic">Sem aulas registadas</div>`;
@@ -3493,6 +3504,11 @@ function renderPainel(){
     ? `<button type="button" id="${id}" style="background:linear-gradient(135deg,${cor1},${cor2});color:#fff;border:none;border-radius:12px;padding:10px 6px;font-weight:700;font-size:13px;line-height:1.2;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-height:68px;cursor:pointer;box-shadow:0 2px 6px rgba(15,23,42,.25);touch-action:manipulation;font-family:inherit"><span style="font-size:20px;line-height:1">${ico}</span><span>${l1}<br>${l2}</span></button>`
     : `<button type="button" id="${id}" style="background:linear-gradient(135deg,${cor1},${cor2});color:#fff;border:none;border-radius:20px;padding:16px;font-weight:700;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:clamp(6px,1.4vh,14px);cursor:pointer;box-shadow:0 6px 18px rgba(15,23,42,.28);font-family:inherit;width:100%;height:100%;transition:transform .12s,box-shadow .12s" onmouseover="this.style.transform='translateY(-3px)';this.style.boxShadow='0 10px 24px rgba(15,23,42,.35)'" onmouseout="this.style.transform='';this.style.boxShadow='0 6px 18px rgba(15,23,42,.28)'"><span style="font-size:clamp(38px,7.5vh,80px);line-height:1">${ico}</span><span style="font-size:clamp(18px,3.2vh,32px);line-height:1.15;text-align:center">${l1}${l1==='Avaliação'?' —':''} ${l2}</span><span style="font-size:clamp(12px,1.9vh,17px);font-weight:500;opacity:.9;text-align:center">${sub||''}</span></button>`;
   const _nModsLec=Object.keys(getAllModalidadesCountsBySem()).length;
+  const _cardSt=`text-align:center;background:var(--gray2);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:${_mob?'2px':'clamp(2px,0.7vh,8px)'};${_mob?'padding:6px':''}`;
+  const _icoSz=_mob?'clamp(16px,3vh,26px)':'clamp(26px,5.2vh,52px)';
+  const _lblSt=`font-size:${_mob?'clamp(8px,1.5vh,11px)':'clamp(10px,1.7vh,14px)'};color:var(--gray);font-weight:600;text-transform:uppercase;letter-spacing:0.3px;line-height:1.15;min-height:2.3em;display:flex;align-items:center;justify-content:center`;
+  const _numSz=_mob?'clamp(22px,4.6vh,38px)':'clamp(40px,9.5vh,92px)';
+  const _num3Sz=_mob?'clamp(18px,3.8vh,28px)':'clamp(24px,5.6vh,52px)';
   const botoesMob=`<div style="display:grid;grid-template-columns:1fr 1fr;gap:${_mob?8:20}px;${_mob?'flex:0 0 auto':'flex:1 1 0;min-height:0'}">
     ${_btnMob('painelBtnMod','#0d9488','#0f766e','📊','Modalidades','Lecionadas',`${_nModsLec} modalidade${_nModsLec===1?'':'s'} · ${totalAulas} aulas sumariadas`)}
     ${_btnMob('painelBtnResumo','#f97316','#c2410c','📋','Avaliação','Resumo anual',`${totalTurmas} turmas · ${totalAlunos} alunos · notas finais por semestre`)}
@@ -3509,18 +3525,28 @@ function renderPainel(){
       </div>
     </div>
     <div style="${_mob?'display:flex;flex-direction:column;gap:10px;height:calc(100vh - 222px);height:calc(100dvh - 222px);min-height:400px':'display:flex;flex-direction:column;gap:20px;height:calc(100vh - 205px);min-height:440px'}">
-    <div class="grid-5" style="${_mob?'gap:8px;flex:1 1 0;min-height:0;grid-template-rows:repeat(3,1fr)':'flex:1.15 1 0;min-height:0;gap:18px'}">
+    <div class="grid-6" style="${_mob?'gap:8px;flex:1 1 0;min-height:0;grid-template-rows:repeat(3,1fr)':'flex:1.15 1 0;min-height:0;gap:14px'}">
       ${[
         {l:'Turmas',v:totalTurmas,c:'var(--blue)',i:'🏫'},
         {l:'Alunos',v:totalAlunos,c:'var(--navy)',i:'👥'},
-        {l:'Aulas Previstas',v:totalPrevistas,c:'var(--amber)',i:'📅'},
-        {l:'Aulas Dadas',v:totalAulas,c:'var(--green)',i:'✅'},
-        {l:'Aulas por dar',v:Math.max(0,totalPrevistas-totalAulas),c:'var(--purple)',i:'⏳'},
-      ].map(s=>`<div class="card" style="text-align:center;background:var(--gray2);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:${_mob?'2px':'clamp(2px,0.8vh,8px)'};${_mob?'padding:6px':''}">
-        <div style="font-size:${_mob?'clamp(22px,4vh,34px)':'clamp(30px,6vh,58px)'};margin-bottom:${_mob?1:0}px">${s.i}</div>
-        <div style="font-size:${_mob?'clamp(10px,1.8vh,13px)':'clamp(12px,2.1vh,18px)'};color:var(--gray);font-weight:600;text-transform:uppercase;letter-spacing:0.5px;margin-bottom:${_mob?1:0}px">${s.l}</div>
-        <div style="font-family:'Oswald',sans-serif;font-size:${_mob?'clamp(32px,6.8vh,58px)':'clamp(46px,10.5vh,100px)'};font-weight:700;line-height:1.1;color:${s.c}">${s.v}</div>
+        {l:'Aulas Previstas Anual',v:totalPrevistas,c:'var(--amber)',i:'📅'},
+        {l:'Aulas Previstas até Hoje',v:totalPrevistasHoje,c:'#ea580c',i:'🗓️'},
+        {l:'Aulas Lecionadas',v:totalLecionadas,c:'var(--green)',i:'✅'},
+      ].map(s=>`<div class="card" style="${_cardSt}">
+        <div style="font-size:${_icoSz}">${s.i}</div>
+        <div style="${_lblSt}">${s.l}</div>
+        <div style="font-family:'Oswald',sans-serif;font-size:${_numSz};font-weight:700;line-height:1.1;color:${s.c}">${s.v}</div>
       </div>`).join('')}
+      <div class="card" style="${_cardSt}">
+        <div style="font-size:${_icoSz}">🚫</div>
+        <div style="${_lblSt}">Aulas Não Lecionadas</div>
+        <div style="display:flex;width:100%;align-items:stretch">
+          ${[['Greve',_nGreve,'#dc2626'],['Av. ProCiv.',_nProCiv,'#ea580c'],['Faltas Prof',_nFaltasProf,'#7c3aed'],['At. PAA',_nPAA,'#0891b2']].map(([l,v,c],k)=>`<div style="flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:center;${k>0?'border-left:1px solid var(--border);':''}">
+            <div style="font-size:${_mob?'8px':'clamp(9px,1.5vh,12px)'};color:var(--gray);font-weight:600;text-transform:uppercase;letter-spacing:0.2px;line-height:1.15;text-align:center;white-space:nowrap">${l}</div>
+            <div style="font-family:'Oswald',sans-serif;font-size:${_num3Sz};font-weight:700;line-height:1.15;color:${c}">${v}</div>
+          </div>`).join('')}
+        </div>
+      </div>
     </div>
     ${botoesMob}
     </div>
@@ -5023,6 +5049,41 @@ function getAulasPrevistas(turmaId){
     });
   }
   return{s1,s2};
+}
+
+// Aulas previstas desde o início do ano letivo até ao fim do dia de hoje (inclusive)
+function getAulasPrevistasAteHoje(turmaId){
+  const _d=new Date();
+  const hojeIso=_d.getFullYear()+'-'+String(_d.getMonth()+1).padStart(2,'0')+'-'+String(_d.getDate()).padStart(2,'0');
+  let n=0;
+  const semanas=getSemanasLetivas();
+  const fimTurma=getFimAnoTurma(turmaId);
+  const inicioTurma=getInicioAnoTurma(turmaId);
+  const rotSlots=rotGetSlotsTurma(turmaId);
+  const _conta=(dt)=>{
+    if(dt&&dt<=fimTurma&&dt>=inicioTurma&&dt<=hojeIso&&!isFeriadoOrPausa(dt)){
+      const sem=getSemestre(dt);
+      if(sem===1||sem===2) n++;
+    }
+  };
+  if(rotSlots.length>0){
+    rotSlots.forEach(({di,si})=>{
+      const bi=rotSiToBi(si);
+      if(bi<0) return;
+      const slot=`${di}_${bi}`;
+      semanas.forEach(semana=>{
+        if(!rotSemanaTemAulas(semana)) return;
+        _conta(getDateForSlot(semana,slot));
+      });
+    });
+  } else {
+    Object.entries(S.horario).forEach(([slot,data])=>{
+      if(data&&data.turmaId===turmaId){
+        semanas.forEach(semana=>_conta(getDateForSlot(semana,slot)));
+      }
+    });
+  }
+  return n;
 }
 
 // Aulas previstas por espaço (G1, G2, E1+E2) e semestre para uma turma
