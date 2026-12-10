@@ -3590,7 +3590,13 @@ function renderPainel(){
   const _nGreve=_cntMod('Greve');
   const _nProCiv=_cntMod('Encerrada - ProCiv');
   const _nPAA=_cntMod('At. PAA');
-  const _nFaltasProf=Math.max(0,totalPrevistasHoje-totalAulas); // previstas até hoje ainda sem sumário
+  // Faltas do professor: aulas previstas até ONTEM sem sumário. O dia de hoje só conta a partir da meia-noite
+  // (até lá o professor ainda pode fazer o sumário). Os sumários de hoje (ou futuros) não entram na conta.
+  const _dFalt=new Date();
+  const _hojeFalt=_dFalt.getFullYear()+'-'+String(_dFalt.getMonth()+1).padStart(2,'0')+'-'+String(_dFalt.getDate()).padStart(2,'0');
+  const totalPrevistasAteOntem=S.turmas.reduce((s,t)=>s+getAulasPrevistasAteHoje(t.id,true),0);
+  const _sumAteOntem=Object.entries(S.sumarios).filter(([k,v])=>v.sumario&&v.modalidadeSumario&&String(k).split('_')[0]<_hojeFalt).length;
+  const _nFaltasProf=Math.max(0,totalPrevistasAteOntem-_sumAteOntem);
   const totalLecionadas=Math.max(0,totalAulas-_nGreve-_nProCiv-_nPAA);
 
   function renderModGrid(entries, totalSem, color, colorBg){
@@ -4141,10 +4147,16 @@ function renderTurmas(){
   // Turma aberta: mostra o quadro da turma (o cartão); caso contrário, um botão por turma
   const aberta=window._turmaAberta!=null?S.turmas.find(t=>String(t.id)===String(window._turmaAberta)):null;
   if(aberta){
+    // passar de turma em turma (respeita o filtro por ano; dá a volta no fim)
+    const listaNav=turmasFiltradas.some(t=>String(t.id)===String(aberta.id))?turmasFiltradas:S.turmas;
+    const idxNav=listaNav.findIndex(t=>String(t.id)===String(aberta.id));
+    const turmaAnt=listaNav[(idxNav-1+listaNav.length)%listaNav.length], turmaSeg=listaNav[(idxNav+1)%listaNav.length];
+    const navTurmas=listaNav.length>1?`<div style="display:flex;align-items:center;gap:6px"><button class="btn" data-turmanav="${turmaAnt.id}" title="${esc(turmaAnt.nome)}" aria-label="Turma anterior" style="font-weight:700;padding:7px 14px">‹</button><span style="font-size:12px;color:var(--gray);min-width:40px;text-align:center">${idxNav+1} / ${listaNav.length}</span><button class="btn" data-turmanav="${turmaSeg.id}" title="${esc(turmaSeg.nome)}" aria-label="Turma seguinte" style="font-weight:700;padding:7px 14px">›</button></div>`:'';
     return `<div>
       <div style="display:flex;align-items:center;gap:10px;margin-bottom:16px;flex-wrap:wrap">
         <button class="btn" data-voltarturmas style="font-weight:700">← Turmas</button>
         <div class="section-title" style="margin:0;flex:1">${esc(aberta.nome)} — ${esc(S.anoLetivo)}</div>
+        ${navTurmas}
         <button class="btn btn-primary" data-edtturma="${aberta.id}" title="Editar turma (adicionar ou retirar alunos)" style="font-weight:700">✏️ Editar turma</button>
         <button class="btn btn-danger" data-delturma="${aberta.id}" title="Eliminar turma">🗑️</button>
       </div>
@@ -5324,8 +5336,9 @@ function getAulasPrevistas(turmaId){
   return{s1,s2};
 }
 
-// Aulas previstas desde o início do ano letivo até ao fim do dia de hoje (inclusive)
-function getAulasPrevistasAteHoje(turmaId){
+// Aulas previstas desde o início do ano letivo até ao fim do dia de hoje (inclusive).
+// Com excluirHoje=true conta só até ONTEM (o dia de hoje só entra a partir da meia-noite).
+function getAulasPrevistasAteHoje(turmaId, excluirHoje){
   const _d=new Date();
   const hojeIso=_d.getFullYear()+'-'+String(_d.getMonth()+1).padStart(2,'0')+'-'+String(_d.getDate()).padStart(2,'0');
   let n=0;
@@ -5334,7 +5347,7 @@ function getAulasPrevistasAteHoje(turmaId){
   const inicioTurma=getInicioAnoTurma(turmaId);
   const rotSlots=rotGetSlotsTurma(turmaId);
   const _conta=(dt)=>{
-    if(dt&&dt<=fimTurma&&dt>=inicioTurma&&dt<=hojeIso&&!isFeriadoOrPausa(dt)){
+    if(dt&&dt<=fimTurma&&dt>=inicioTurma&&(excluirHoje?dt<hojeIso:dt<=hojeIso)&&!isFeriadoOrPausa(dt)){
       const sem=getSemestre(dt);
       if(sem===1||sem===2) n++;
     }
@@ -8670,6 +8683,9 @@ function attachEvents(){
   });
   document.querySelectorAll('[data-abrirturma]').forEach(el=>{
     el.addEventListener('click',()=>{window._turmaAberta=el.dataset.abrirturma;render();});
+  });
+  document.querySelectorAll('[data-turmanav]').forEach(el=>{
+    el.addEventListener('click',()=>{window._turmaAberta=el.dataset.turmanav;render();});
   });
   document.querySelectorAll('[data-voltarturmas]').forEach(el=>{
     el.addEventListener('click',()=>{window._turmaAberta=null;render();});
