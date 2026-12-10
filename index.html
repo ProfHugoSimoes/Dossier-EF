@@ -148,6 +148,8 @@
   .sumario-espaco{background:var(--sky);color:var(--blue2);padding:2px 8px;border-radius:4px;font-size:11px;font-weight:600}
   .sumario-textarea{width:100%;border:1px solid var(--border);border-radius:6px;padding:8px;font-size:12px;resize:vertical;min-height:50px;font-family:inherit;outline:none;transition:border 0.15s}
   .sumario-textarea:focus{border-color:var(--blue)}
+.sumario-textarea[data-sumkey]{background:rgba(37,99,235,.06);border:1px solid #bfd3f2;border-radius:10px;box-shadow:0 4px 14px rgba(37,99,235,.16),inset 0 1px 2px rgba(15,23,42,.05);transition:box-shadow .15s,border-color .15s}
+.sumario-textarea[data-sumkey]:focus{background:rgba(37,99,235,.09);border-color:var(--blue);box-shadow:0 6px 20px rgba(37,99,235,.28),0 0 0 3px rgba(37,99,235,.15)}
   .alunos-faltas{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
   .aluno-btn{padding:4px 8px;border-radius:5px;border:1px solid var(--border);background:var(--gray2);cursor:pointer;font-size:11px;font-weight:500;transition:all 0.1s;user-select:none}
   .falta-fp{background:#fee2e2;border-color:#fca5a5;color:#991b1b}
@@ -1232,6 +1234,9 @@ function renderTab(){
 
 let filterAvaliacaoTurma=null;
 let filterAvaliacaoSub='aid';
+let sem1View='home'; // 1º semestre: home | ativ | conh | atit | final
+let sem1EditNomes=false;
+let fitView=null; // FITESCOLA: null=botões | id do teste | 'final' | 'resumo'
 
 // === AVALIAÇÃO ===
 function renderAvaliacao(){
@@ -1273,7 +1278,7 @@ function renderAvaliacao(){
           const borderNormal=isFichaAA?'#c4b5fd':'var(--border)';
           const colorNormal=isFichaAA?'#6d28d9':'var(--navy)';
           return '<button class="aval-sub-btn" data-sub="'+s.id+'" style="'
-            +colStyle+';display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;padding:8px 4px;border-radius:8px;font-size:10px;font-weight:700;cursor:pointer;border:2px solid '+(active?borderActive:borderNormal)+';background:'+(active?bgActive:bgNormal)+';color:'+(active?'#fff':colorNormal)+';transition:all 0.15s;text-align:center;line-height:1.2;min-height:52px;box-sizing:border-box"><span style="font-size:15px">'+s.icon+'</span>'+s.label+'</button>';
+            +colStyle+';display:flex;flex-direction:row;align-items:center;justify-content:center;gap:4px;padding:4px 3px;border-radius:8px;font-size:10px;font-weight:700;cursor:pointer;border:2px solid '+(active?borderActive:borderNormal)+';background:'+(active?bgActive:bgNormal)+';color:'+(active?'#fff':colorNormal)+';transition:all 0.15s;text-align:center;line-height:1.15;min-height:34px;box-sizing:border-box"><span style="font-size:13px">'+s.icon+'</span>'+s.label+'</button>';
         }).join('')
       +'</div>'
     : (()=>{
@@ -1499,6 +1504,7 @@ function renderFitescola(turma){
   const subTitleMob=subTitlesMob[subId]||'FITESCOLA';
   if(!S.avaliacao[key]) S.avaliacao[key]={resultados:{},obs:''};
   const dados=S.avaliacao[key];
+  const view=(fitView==='final'||fitView==='resumo'||FITESCOLA_TESTES.some(t=>t.id===fitView))?fitView:null;
   const anoLetivo=parseInt((S.anoLetivo||'2025/26').split('/')[0]);
 
   const thS='padding:6px 8px;background:#0f2744;color:#fff;font-size:12px;font-weight:600;text-align:center;border:1px solid rgba(255,255,255,0.15);white-space:nowrap';
@@ -1551,8 +1557,8 @@ function renderFitescola(turma){
       else if(ev.badge==='ok') nOK++;
       else if(ev.badge==='atl') nAtl++;
       return '<td style="padding:3px;border:1px solid #e2e8f0;text-align:center">'
-        +'<input type="number" step="'+t.step+'" min="'+t.min+'" class="fite-input" data-nome="'+esc(nome)+'" data-teste="'+t.id+'" value="'+val+'" placeholder="—" '
-        +'style="width:58px;text-align:center;border:1px solid #e2e8f0;border-radius:4px;padding:3px 2px;font-size:12px">'
+        +(view==='final'?('<span style="font-size:13px;font-weight:600">'+(val===''?'—':val)+'</span>'):('<input type="number" step="'+t.step+'" min="'+t.min+'" class="fite-input" data-nome="'+esc(nome)+'" data-teste="'+t.id+'" value="'+val+'" placeholder="—" '
+        +'style="width:58px;text-align:center;border:1px solid #e2e8f0;border-radius:4px;padding:3px 2px;font-size:12px">'))
         +'</td>'
         +'<td class="fite-eval" style="padding:3px 4px;border:1px solid #e2e8f0;text-align:center;font-weight:700;font-size:12px;color:'+ev.color+';white-space:nowrap;min-width:58px">'+ev.label+'</td>';
     }).join('');
@@ -1572,25 +1578,85 @@ function renderFitescola(turma){
       +'</tr>';
   }).join('');
 
+  // ---- Vistas FITESCOLA: botões por teste | um teste | grelha final (só leitura) | resumo ----
+  const ICO={vaivem:'🫁',abdom:'💪',flexBracos:'🏋️',iHoriz:'🦘',agilidade:'↔️',sentaAlcanca:'🧘',vel40:'⚡',milha:'🏃'};
+  const alunosInfo=turma.alunos.map((a,i)=>{
+    const nome=typeof a==='string'?a:a.nome;
+    const num=typeof a==='object'&&a.num?a.num:i+1;
+    const gen=(typeof a==='object'?a.genero||'':'').toUpperCase();
+    const idadeNum=calcIdade(typeof a==='object'?a.dataNasc:'', anoLetivo);
+    const idade=idadeNum===null?null:Math.max(9,Math.min(18,idadeNum));
+    const ref=(gen==='M'||gen==='F')?(FITESCOLA_TB[gen]?.[idade]||FITESCOLA_TB[gen]?.[15]||null):null;
+    return {nome,num,gen,idade,ref,res:dados.resultados?.[nome]||{}};
+  });
+  const evOf=(al,t)=>al.ref?fitEval(al.res[t.id]??'',al.ref[t.id],t.higher,t.id==='milha'):{label:'—',color:'#999',badge:''};
+  const temVal=(al,t)=>String(al.res[t.id]??'').trim()!=='';
+  const fitStat=t=>{const s={f:0,pm:0,ok:0,atl:0};alunosInfo.forEach(al=>{if(temVal(al,t)){s.f++;const b=evOf(al,t).badge;if(b==='pm')s.pm++;else if(b==='ok')s.ok++;else if(b==='atl')s.atl++;}});return s;};
+  const navStyle='padding:7px 12px;font-size:12px;font-weight:700';
+  const backBar=(title,extra)=>'<div style="display:flex;align-items:center;gap:8px;margin-bottom:10px;flex-wrap:wrap">'
+    +'<button type="button" class="btn fite-nav" data-view="" style="'+navStyle+'">← Testes</button>'
+    +'<div style="flex:1;min-width:140px;font-size:14px;font-weight:700;color:var(--navy)">'+title+'</div>'+(extra||'')+'</div>';
+  const wrapT=(inner,maxW)=>'<div id="aval-table-wrapper" style="overflow:auto;max-height:calc(100vh - 280px);min-height:200px"><table style="width:100%;'+(maxW?'max-width:'+maxW+';':'')+'border-collapse:collapse;font-size:12px;table-layout:auto">'+inner+'</table></div>';
+  const tdS='padding:5px 8px;border:1px solid #e2e8f0;text-align:center;font-size:13px';
+  const nT=FITESCOLA_TESTES.length;
+  let fitBody='';
+  if(view===null){
+    const PALF=[['#0ea5e9','#0369a1'],['#f97316','#c2410c'],['#16a34a','#166534'],['#a855f7','#7e22ce'],['#ec4899','#be185d'],['#d97706','#92400e'],['#14b8a6','#0f766e'],['#e11d48','#9f1239']];
+    const baseF=(c1,c2)=>'text-align:left;font:inherit;color:#fff;background:linear-gradient(135deg,'+c1+','+c2+');border:0;border-radius:12px;padding:16px;cursor:pointer;display:flex;flex-direction:column;justify-content:center;gap:10px;box-shadow:0 2px 6px rgba(0,0,0,.18)';
+    const pill=(n,c)=>n?'<span style="background:rgba(255,255,255,.92);color:'+c+';border-radius:12px;padding:1px 9px;font-size:15px;font-weight:800">'+n+'</span>':'';
+    const cards=FITESCOLA_TESTES.map((t,i)=>{const s=fitStat(t);const p=alunosInfo.length?Math.round(s.f/alunosInfo.length*100):0;const pc=PALF[i%PALF.length];
+      return '<button type="button" class="fite-nav" data-view="'+t.id+'" style="'+baseF(pc[0],pc[1])+'">'
+        +'<b style="font-size:18px">'+ICO[t.id]+' '+t.label+'</b>'
+        +'<span style="font-size:13px;opacity:.92">'+s.f+'/'+alunosInfo.length+' alunos · '+t.unit+'</span>'
+        +'<span style="height:7px;border-radius:4px;background:rgba(255,255,255,.3);overflow:hidden;display:block"><i style="display:block;height:100%;width:'+p+'%;background:#fff"></i></span>'
+        +'<span style="display:flex;gap:8px;min-height:24px">'+pill(s.pm,'#dc2626')+pill(s.ok,'#16a34a')+pill(s.atl,'#1d4ed8')+'</span></button>';}).join('');
+    const tot=alunosInfo.length*nT;const feitos=FITESCOLA_TESTES.reduce((n,t)=>n+fitStat(t).f,0);const pg=tot?Math.round(feitos/tot*100):0;
+    const big=(v,ico,tit,sub,c1,c2)=>'<button type="button" class="fite-nav" data-view="'+v+'" style="'+baseF(c1,c2)+'"><b style="font-size:18px">'+ico+' '+tit+'</b><span style="font-size:13px;opacity:.92">'+sub+'</span></button>';
+    fitBody='<div style="display:grid;grid-template-columns:repeat('+(mob?2:5)+',1fr);'+(mob?'':'grid-auto-rows:1fr;min-height:max(300px,calc(100vh - 340px));')+'gap:10px">'+cards
+      +big('final','📋','Grelha final','Todos os testes, por aluno ('+pg+'% preenchida)','#2563eb','#1d4ed8')
+      +big('resumo','📊','Resumo','PM / OK / Atlético por aluno','#4f46e5','#3730a3')+'</div>';
+  } else if(view==='final'){
+    fitBody=backBar('📋 Grelha final <span style="font-weight:500;font-size:12px;color:var(--gray)">(só leitura — os resultados preenchem-se em cada teste)</span>')
+      +'<div id="aval-table-wrapper" style="overflow:auto;max-height:calc(100vh - 280px);min-height:200px"><table style="width:100%;border-collapse:collapse;font-size:12px;table-layout:auto"><thead>'+theadRow1+theadRow2+'</thead><tbody>'+rows+'</tbody></table></div>';
+  } else if(view==='resumo'){
+    let sPM=0,sOK=0,sAtl=0;
+    const rs=alunosInfo.map((al,i)=>{let pm=0,ok=0,atl=0,fz=0;
+      FITESCOLA_TESTES.forEach(t=>{if(temVal(al,t))fz++;const b=evOf(al,t).badge;if(b==='pm')pm++;else if(b==='ok')ok++;else if(b==='atl')atl++;});
+      sPM+=pm;sOK+=ok;sAtl+=atl;
+      const bg=i%2===0?'#f8fafc':'#fff';
+      return '<tr style="background:'+bg+'"><td style="'+tdS+';color:#64748b;font-size:11px">'+al.num+'</td><td style="'+tdS+';text-align:left;font-weight:600">'+esc(al.nome)+'</td>'
+        +'<td style="'+tdS+';color:#dc2626;font-size:18px;font-weight:800">'+(pm||'')+'</td><td style="'+tdS+';color:#16a34a;font-size:18px;font-weight:800">'+(ok||'')+'</td><td style="'+tdS+';color:#1d4ed8;font-size:18px;font-weight:800">'+(atl||'')+'</td>'
+        +'<td style="'+tdS+';color:#64748b">'+fz+'/'+nT+'</td></tr>';}).join('');
+    const tr='<tr style="background:#e2e8f0;font-weight:800"><td style="'+tdS+'"></td><td style="'+tdS+';text-align:left">Turma</td><td style="'+tdS+';color:#dc2626">'+sPM+'</td><td style="'+tdS+';color:#16a34a">'+sOK+'</td><td style="'+tdS+';color:#1d4ed8">'+sAtl+'</td><td style="'+tdS+'"></td></tr>';
+    fitBody=backBar('📊 Resumo')+wrapT('<thead><tr><th style="'+thL+'">#</th><th style="'+thL+'">Nome</th><th style="'+thS+';background:#7f1d1d;color:#fca5a5">PM</th><th style="'+thS+';background:#14532d;color:#86efac">OK</th><th style="'+thS+';background:#1e3a8a;color:#93c5fd">Atl.</th><th style="'+thS+'">Testes feitos</th></tr></thead><tbody>'+rs+tr+'</tbody>','640px');
+  } else {
+    const t=FITESCOLA_TESTES.find(x=>x.id===view);const ix=FITESCOLA_TESTES.indexOf(t);
+    const pv=FITESCOLA_TESTES[(ix+nT-1)%nT], nx=FITESCOLA_TESTES[(ix+1)%nT];
+    const rs=alunosInfo.map((al,i)=>{const val=al.res[t.id]??'';const ev=evOf(al,t);const bg=i%2===0?'#f8fafc':'#fff';
+      return '<tr style="background:'+bg+'" data-gen="'+al.gen+'" data-idade="'+(al.idade??'')+'">'
+        +'<td style="'+tdS+';color:#64748b;font-size:11px;width:34px">'+al.num+'</td>'
+        +'<td style="'+tdS+';text-align:left;font-weight:600">'+esc(al.nome)+'<div style="font-weight:400;color:#64748b;font-size:11px">'+(al.gen||'—')+' · '+(al.idade!==null?al.idade+' anos':'sem idade')+'</div></td>'
+        +'<td style="padding:3px;border:1px solid #e2e8f0;text-align:center"><input type="number" step="'+t.step+'" min="'+t.min+'" class="fite-input" data-nome="'+esc(al.nome)+'" data-teste="'+t.id+'" value="'+val+'" placeholder="—" style="width:80px;text-align:center;border:1px solid #e2e8f0;border-radius:5px;padding:5px 3px;font-size:14px"></td>'
+        +'<td class="fite-eval" style="'+tdS+';font-weight:700;font-size:12px;color:'+ev.color+';white-space:nowrap;min-width:90px">'+ev.label+'</td></tr>';}).join('');
+    fitBody=backBar(ICO[t.id]+' '+t.label+' <span style="font-weight:500;font-size:12px;color:var(--gray)">('+t.unit+')</span>',
+        '<button type="button" class="btn fite-nav" data-view="'+pv.id+'" title="'+pv.label+'" style="'+navStyle+'">‹</button><button type="button" class="btn fite-nav" data-view="'+nx.id+'" title="'+nx.label+'" style="'+navStyle+'">›</button>')
+      +wrapT('<thead><tr><th style="'+thL+';width:34px">#</th><th style="'+thL+'">Nome</th><th style="'+thS+'">Resultado ('+t.unit+')</th><th style="'+thS+'">Análise</th></tr></thead><tbody>'+rs+'</tbody>','640px');
+  }
+
   return `<div class="card">
     <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:4px">
       ${mob?'':`<div style="font-size:14px;font-weight:700;color:var(--navy)">🏃 ${subTitle} — ${esc(turma.nome)}</div>`}
       <div style="display:flex;gap:8px">
-        <button class="btn" id="exportPdfAvalBtn" style="background:#fee2e2;border-color:#fca5a5;color:#991b1b;font-size:12px;font-weight:700">📄 Exportar PDF</button>
+        ${view?'<button class="btn" id="exportPdfAvalBtn" style="background:#fee2e2;border-color:#fca5a5;color:#991b1b;font-size:12px;font-weight:700">📄 Exportar PDF</button>':''}
         <button class="btn btn-primary" id="saveAvalBtn">💾 Guardar</button>
       </div>
     </div>
-    <div style="font-size:11px;color:var(--gray);margin-bottom:16px">Referências: <span style="color:#1d4ed8;font-weight:600">✓ Atlético</span> · <span style="color:var(--green);font-weight:600">OK = Saudável</span> · <span style="color:var(--red);font-weight:600">PM = Abaixo</span> · — = Sem resultado</div>
-    <div id="aval-table-wrapper" style="overflow:auto;max-height:calc(100vh - 280px);min-height:200px">
-    <table style="width:100%;border-collapse:collapse;font-size:12px;table-layout:auto">
-      <thead>${theadRow1}${theadRow2}</thead>
-      <tbody>${rows}</tbody>
-    </table>
-    </div>
-    <div style="margin-top:16px">
+    ${view?`<div style="font-size:11px;color:var(--gray);margin-bottom:16px">Referências: <span style="color:#1d4ed8;font-weight:600">✓ Atlético</span> · <span style="color:var(--green);font-weight:600">OK = Saudável</span> · <span style="color:var(--red);font-weight:600">PM = Abaixo</span> · — = Sem resultado</div>`:''}
+    ${fitBody}
+    ${view?`<div style="margin-top:16px">
       <label style="font-size:11px;font-weight:700;color:var(--gray);text-transform:uppercase;letter-spacing:0.5px">Observações gerais</label>
       <textarea id="avalObs" rows="3" style="width:100%;margin-top:6px;border:1px solid var(--border);border-radius:6px;padding:8px;font-size:13px;box-sizing:border-box;resize:vertical" placeholder="Observações gerais sobre a turma...">${esc(dados.obs||'')}</textarea>
-    </div>
+    </div>`:''}
   </div>`;
 }
 
@@ -2525,6 +2591,121 @@ function renderSem1AM(){
     </div>
   </div>`;
 }
+// === 1º e 2º SEMESTRE: botões (Atividades Físicas | Conhecimentos | Atitudes e Valores | Grelha Final) ===
+function sem1Body(turma,dados,ativTitulos,finalTable,mob){
+  const v=sem1View;
+  const s2=filterAvaliacaoSub==='sem2';
+  const sem1Dados=S.avaliacao?.[`${turma.id}__sem1`]||{};
+  const al=turma.alunos.map((a,i)=>({nome:typeof a==='string'?a:a.nome,num:(typeof a==='object'&&a.num)?a.num:i+1}));
+  const basico=['7º','8º','9º'].includes(turma.ano);
+  const oV=basico?[50,40,30,10]:[10,8,6,2];
+  const tem=x=>x!==undefined&&x!==null&&String(x).trim()!=='';
+  const barra=(t,x)=>`<div style="display:flex;align-items:center;gap:8px;margin-bottom:12px;flex-wrap:wrap"><button type="button" class="btn sem1-nav" data-view="home" style="padding:7px 12px;font-size:12px;font-weight:700">← Voltar</button><div style="flex:1;min-width:140px;font-size:14px;font-weight:700;color:var(--navy)">${t}</div>${x||''}</div>`;
+  const tdS='padding:5px 8px;border:1px solid var(--border);text-align:center;font-size:13px';
+  const thS='padding:8px 10px;text-align:center;color:#fff;font-weight:600;background:var(--navy);border:1px solid rgba(255,255,255,0.15);position:sticky;top:0;z-index:2';
+  const wrap=(inner,max)=>`<div id="aval-table-wrapper" style="overflow:auto;max-height:calc(100vh - 300px);min-height:200px"><table style="width:100%;${max?'max-width:'+max+';':''}border-collapse:collapse;font-size:13px">${inner}</table></div>`;
+  if(v==='final') return barra('📋 Grelha Final <span style="font-weight:500;font-size:12px;color:var(--gray)">(todas as colunas editáveis; as alterações aparecem também nos botões)</span>')+finalTable;
+  if(v==='conh'&&s2){
+    const rows=al.map((a,i)=>{const v1=sem1Dados.conhecClassif?.[a.nome]??'';const v2=dados.conhecClassif2s?.[a.nome]??'';
+      const n1=tem(v1)?parseFloat(v1):null,n2=tem(v2)?parseFloat(v2):null;const cnt=[n1,n2].filter(x=>x!==null).length;
+      const media=cnt?Math.round(((n1??0)+(n2??0))/cnt*10)/10:'';const pts=media!==''?calcConhPontos(String(media),turma.ano):'';
+      return `<tr data-ano="${esc(turma.ano)}" data-conh1s="${esc(String(v1))}" style="background:${i%2?'var(--card)':'var(--gray2)'}"><td style="${tdS};color:var(--gray);font-size:11px;width:34px">${a.num}</td><td style="${tdS};text-align:left;font-weight:600">${esc(a.nome)}</td><td style="${tdS};font-weight:700;color:#92400e;background:#fef9f0">${tem(v1)?v1:'—'}</td><td style="${tdS};padding:3px;background:#fef3c7"><input type="number" min="0" max="${basico?100:20}" step="0.5" class="conh-classif2s" data-nome="${esc(a.nome)}" data-ano="${esc(turma.ano)}" value="${esc(String(v2))}" placeholder="—" style="width:84px;text-align:center;border:1px solid #fbbf24;border-radius:5px;padding:5px 3px;font-size:14px;background:transparent;color:#78350f"></td><td class="media-conhec-cell" style="${tdS};font-weight:700;color:#78350f;background:#fde68a">${media}</td><td class="conh-pontos" style="${tdS};font-weight:800;color:#365314;background:#fef08a">${pts===''?'':pts}</td></tr>`}).join('');
+    return barra('📚 Conhecimentos <span style="font-weight:500;font-size:12px;color:var(--gray)">(1º semestre importado; preenche o 2º, classificação de 0 a '+(basico?100:20)+')</span>')+wrap(`<thead><tr><th style="${thS};width:34px">#</th><th style="${thS};text-align:left">Nome</th><th style="${thS}">1º Semestre</th><th style="${thS}">2º Semestre</th><th style="${thS}">Média</th><th style="${thS}">Pontos</th></tr></thead><tbody>${rows}</tbody>`,'760px');
+  }
+  if(v==='conh'){
+    const rows=al.map((a,i)=>{const val=dados.conhecClassif?.[a.nome]??'';const pts=calcConhPontos(val,turma.ano);
+      return `<tr style="background:${i%2?'var(--card)':'var(--gray2)'}"><td style="${tdS};color:var(--gray);font-size:11px;width:34px">${a.num}</td><td style="${tdS};text-align:left;font-weight:600">${esc(a.nome)}</td><td style="${tdS};padding:3px"><input type="number" min="0" max="${basico?100:20}" step="0.5" class="conh-classif" data-nome="${esc(a.nome)}" data-ano="${esc(turma.ano)}" value="${esc(String(val))}" placeholder="—" style="width:84px;text-align:center;border:1px solid #86efac;border-radius:5px;padding:5px 3px;font-size:14px"></td><td class="conh-pontos" style="${tdS};font-weight:800;color:#365314;background:#fef08a">${pts===''?'':pts}</td></tr>`}).join('');
+    return barra('📚 Conhecimentos <span style="font-weight:500;font-size:12px;color:var(--gray)">(classificação de 0 a '+(basico?100:20)+')</span>')+wrap(`<thead><tr><th style="${thS};width:34px">#</th><th style="${thS};text-align:left">Nome</th><th style="${thS}">Classificação</th><th style="${thS}">Pontos</th></tr></thead><tbody>${rows}</tbody>`,'640px');
+  }
+  if(v==='atit'&&s2){
+    const opts=(sel)=>`<option value="">—</option>${oV.map(o=>`<option value="${o}"${parseFloat(sel)===o?' selected':''}>${o}</option>`).join('')}`;
+    const sel=(cls,a,val)=>`<td style="${tdS};padding:3px;background:#fef3c7"><select class="${cls}" data-nome="${esc(a.nome)}" style="width:68px;text-align:center;border:1px solid #fbbf24;border-radius:5px;padding:5px 3px;font-size:14px;font-weight:600;background:transparent;color:#6b2d0a;cursor:pointer">${opts(val)}</select></td>`;
+    const rows=al.map((a,i)=>{const r1=parseFloat(sem1Dados.atitResponsab?.[a.nome])||0,e1=parseFloat(sem1Dados.atitExigencia?.[a.nome])||0;const c1=(r1||e1)?Math.round((r1+e1)*10)/10:'';
+      const r2=parseFloat(dados.atitResponsab2s?.[a.nome])||0,e2=parseFloat(dados.atitExigencia2s?.[a.nome])||0;const c2=(r2||e2)?Math.round((r2+e2)*10)/10:'';
+      const cs=[c1,c2].filter(x=>x!=='');const fin=cs.length?Math.round(cs.reduce((q,x)=>q+x,0)/cs.length*10)/10:'';
+      const perc=(n)=>`<td class="perc-aulas-cell" data-turma="${turma.id}" data-nome="${esc(a.nome)}" data-sem="${n}" title="Ver detalhe de assiduidade" style="${tdS};font-weight:700;color:#1a2d4a;background:#e0f2fe;cursor:pointer">${calcPercAulasRealizadas(turma.id,a.nome,n)}</td>`;
+      return `<tr style="background:${i%2?'var(--card)':'var(--gray2)'}"><td style="${tdS};color:var(--gray);font-size:11px;width:34px">${a.num}</td><td style="${tdS};text-align:left;font-weight:600">${esc(a.nome)}</td>${perc(1)}<td style="${tdS};font-weight:700;color:#78350f;background:#fef9f0">${r1||'—'}</td><td style="${tdS};font-weight:700;color:#78350f;background:#fef9f0">${e1||'—'}</td><td class="atit-classif1s-cell" style="${tdS};font-weight:800;color:#fff;background:#78350f">${c1}</td>${perc(2)}${sel('atit-responsab2s',a,dados.atitResponsab2s?.[a.nome])}${sel('atit-exigencia2s',a,dados.atitExigencia2s?.[a.nome])}<td class="atit-classif2s-cell" style="${tdS};font-weight:800;color:#fff;background:#6b2d0a">${c2}</td><td class="atit-final-cell" style="${tdS};font-weight:800;color:#fff;background:#431407">${fin}</td></tr>`}).join('');
+    const h=(t,x)=>`<th style="${thS}"${x||''}>${t}</th>`;
+    return barra('🤝 Atitudes e Valores <span style="font-weight:500;font-size:12px;color:var(--gray)">(1º semestre importado; preenche o 2º)</span>')+wrap(`<thead><tr><th style="${thS};width:34px" rowspan="2">#</th><th style="${thS};text-align:left" rowspan="2">Nome</th><th style="${thS}" colspan="4">1º SEMESTRE</th><th style="${thS}" colspan="4">2º SEMESTRE</th><th style="${thS}" rowspan="2">Final</th></tr><tr>${h('% Aulas')}${h('Resp.')}${h('Exig.')}${h('Class.')}${h('% Aulas')}${h('Responsab. e Integridade')}${h('Exigência e Excelência')}${h('Class.')}</tr></thead><tbody>${rows}</tbody>`,'1100px');
+  }
+  if(v==='atit'){
+    const opts=(sel)=>`<option value="">—</option>${oV.map(o=>`<option value="${o}"${parseFloat(sel)===o?' selected':''}>${o}</option>`).join('')}`;
+    const rows=al.map((a,i)=>{const r=parseFloat(dados.atitResponsab?.[a.nome])||0,e=parseFloat(dados.atitExigencia?.[a.nome])||0;const fin=(r||e)?Math.round((r+e)*10)/10:'';
+      return `<tr style="background:${i%2?'var(--card)':'var(--gray2)'}"><td style="${tdS};color:var(--gray);font-size:11px;width:34px">${a.num}</td><td style="${tdS};text-align:left;font-weight:600">${esc(a.nome)}</td><td class="perc-aulas-cell" data-turma="${turma.id}" data-nome="${esc(a.nome)}" data-sem="1" title="Ver detalhe de assiduidade" style="${tdS};font-weight:700;color:#1a2d4a;background:#e0f2fe;cursor:pointer">${calcPercAulasRealizadas(turma.id,a.nome,1)}</td><td style="${tdS};padding:3px;background:#fef3c7"><select class="atit-responsab" data-nome="${esc(a.nome)}" style="width:72px;text-align:center;border:1px solid #fbbf24;border-radius:5px;padding:5px 3px;font-size:14px;font-weight:600;background:transparent;color:#6b2d0a;cursor:pointer">${opts(dados.atitResponsab?.[a.nome])}</select></td><td style="${tdS};padding:3px;background:#fef3c7"><select class="atit-exigencia" data-nome="${esc(a.nome)}" style="width:72px;text-align:center;border:1px solid #fbbf24;border-radius:5px;padding:5px 3px;font-size:14px;font-weight:600;background:transparent;color:#6b2d0a;cursor:pointer">${opts(dados.atitExigencia?.[a.nome])}</select></td><td class="atit-final-cell" style="${tdS};font-weight:800;color:#fff;background:#78350f">${fin}</td></tr>`}).join('');
+    return barra('🤝 Atitudes e Valores')+wrap(`<thead><tr><th style="${thS};width:34px">#</th><th style="${thS};text-align:left">Nome</th><th style="${thS}">% Aulas</th><th style="${thS}">Responsabilidade e Integridade</th><th style="${thS}">Exigência e Excelência</th><th style="${thS}">Class. Atitudes</th></tr></thead><tbody>${rows}</tbody>`,'860px');
+  }
+  if(v==='ativ'){
+    const PAL=[['#0ea5e9','#0369a1'],['#f97316','#c2410c'],['#16a34a','#166534'],['#a855f7','#7e22ce'],['#ec4899','#be185d'],['#d97706','#92400e'],['#14b8a6','#0f766e']];
+    const cards=ativTitulos.slice(0,14).map((t,i)=>{
+      const n=al.filter(a=>tem(dados.ativNotas?.[a.nome]?.[i])).length;
+      const o=al.filter(a=>(dados.grelhaObs?.[i]?.[a.nome]||[]).some(tem)).length;
+      const p=al.length?Math.round(n/al.length*100):0;const [c1,c2]=PAL[i%7];
+      const base=`font:inherit;color:#fff;background:linear-gradient(135deg,${c1},${c2});border:0;border-radius:12px;padding:12px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;text-align:center;box-shadow:0 2px 6px rgba(0,0,0,.18)`;
+      const pb=`<span style="width:100%;height:6px;border-radius:3px;background:rgba(255,255,255,.3);overflow:hidden;display:block"><i style="display:block;height:100%;width:${p}%;background:#fff"></i></span>`;
+      const sub=`<span style="font-size:12px;opacity:.92">${n}/${al.length} com nota${o?' · '+o+' na grelha':''}</span>`;
+      return (sem1EditNomes&&!s2)
+        ?`<div style="${base}"><input class="ativ-titulo" data-idx="${i}" value="${esc(t)}" aria-label="Nome da modalidade ${i+1}" style="width:100%;font:inherit;font-weight:700;font-size:13px;text-align:center;padding:5px;border:1px solid var(--border);border-radius:5px;background:#fff;color:#1a2332">${sub}</div>`
+        :`<button type="button" onclick="abrirGrelhaObs(${i})" title="Abrir grelha de observação" style="${base};cursor:pointer"><b style="font-size:${mob?14:15}px">${esc(t)}</b>${sub}${pb}</button>`}).join('');
+    return `<div style="display:flex;align-items:center;gap:8px;margin-bottom:12px;flex-wrap:wrap"><button type="button" class="btn sem1-nav" data-view="home" style="padding:7px 12px;font-size:12px;font-weight:700">← Voltar</button><div style="flex:1;min-width:140px;font-size:14px;font-weight:700;color:var(--navy)">🏃 Atividades Físicas <span style="font-weight:500;font-size:12px;color:var(--gray)">(escolhe a modalidade para abrir a grelha de observação)</span></div>${s2?'':`<button type="button" class="btn sem1-edit" style="padding:7px 12px;font-size:12px;font-weight:700">${sem1EditNomes?'✔ Concluir nomes':'✏️ Editar nomes'}</button>`}</div>`
+      +`<div style="display:grid;grid-template-columns:repeat(${mob?2:7},1fr);grid-auto-rows:minmax(100px,1fr);gap:10px">${cards}</div><div style="font-size:11px;color:var(--gray);margin-top:10px">${s2?'Os nomes vêm do 1º semestre (editam-se lá). Para trazer as notas do 1º semestre usa o botão "Importar notas" no topo.':'Os nomes editados aplicam-se também ao 2º e 3º período.'}</div>`;
+  }
+  // home
+  const nAt=ativTitulos.slice(0,14).filter((_,i)=>al.some(a=>tem(dados.ativNotas?.[a.nome]?.[i]))).length;
+  const nC=al.filter(a=>tem(s2?dados.conhecClassif2s?.[a.nome]:dados.conhecClassif?.[a.nome])).length;
+  const nA=al.filter(a=>s2?(tem(dados.atitResponsab2s?.[a.nome])&&tem(dados.atitExigencia2s?.[a.nome])):(tem(dados.atitResponsab?.[a.nome])&&tem(dados.atitExigencia?.[a.nome]))).length;
+  const pc=n=>al.length?Math.round(n/al.length*100):0;
+  const card=(view,ico,tit,sub,c1,c2,p)=>`<button type="button" class="sem1-nav" data-view="${view}" style="font:inherit;color:#fff;background:linear-gradient(135deg,${c1},${c2});border:0;border-radius:14px;padding:${mob?'8px':'18px'};cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:${mob?6:12}px;text-align:center;box-shadow:0 2px 8px rgba(0,0,0,.2)"><span style="font-size:${mob?34:76}px;line-height:1">${ico}</span><b style="font-size:${mob?15:21}px;line-height:1.15">${tit}</b><span style="font-size:${mob?11:13}px;opacity:.92;line-height:1.25">${sub}</span>${p===undefined?'':`<span style="width:100%;max-width:220px;height:7px;border-radius:4px;background:rgba(255,255,255,.3);overflow:hidden;display:block"><i style="display:block;height:100%;width:${p}%;background:#fff"></i></span>`}</button>`;
+  return `<div style="display:grid;grid-template-columns:repeat(${mob?2:4},1fr);gap:12px;${mob?'grid-template-rows:repeat(2,minmax(0,1fr));height:calc(100vh - 410px);height:calc(100dvh - 410px);min-height:300px;':'grid-auto-rows:1fr;min-height:max(260px,calc(100vh - 340px));'}">`
+    +card('ativ','🏃','Atividades Físicas',nAt+'/14 modalidades com notas','#16a34a','#15803d',Math.round(nAt/14*100))
+    +card('conh','📚','Conhecimentos',nC+'/'+al.length+' alunos','#ea580c','#c2410c',pc(nC))
+    +card('atit','🤝','Atitudes e Valores',nA+'/'+al.length+' alunos','#7c3aed','#6d28d9',pc(nA))
+    +card('final','📋','Grelha Final','Todas as colunas, editável','#2563eb','#1d4ed8')+`</div>`;
+}
+
+// === AID: botões (Modalidades/Atividades | Atitudes e Valores | Grelha Final) ===
+function aidBody(turma,dados,finalTable,mob){
+  const v=sem1View;
+  const al=turma.alunos.map((a,i)=>({nome:typeof a==='string'?a:a.nome,num:(typeof a==='object'&&a.num)?a.num:i+1}));
+  const oV=['7º','8º','9º'].includes(turma.ano)?[50,40,30,10]:[10,8,6,2];
+  const NIV=['Muito Bom','Bom','Suficiente','Insuficiente'];
+  const tem=x=>x!==undefined&&x!==null&&String(x).trim()!=='';
+  const MODS={
+    colet:{ico:'🏐',tit:'Modalidades Coletivas',c:['#16a34a','#15803d'],campos:[['aidDomTecnico','Domínio Técnico'],['aidDomTatico','Domínio Tático'],['aidCompromisso','Compromisso no Jogo']]},
+    atlet:{ico:'🏃',tit:'Atletismo',c:['#f97316','#c2410c'],campos:[['aidAtletismo','Atletismo']]},
+    raq:{ico:'🏸',tit:'Raquetes',c:['#7c3aed','#6d28d9'],campos:[['aidRaquetes','Raquetes']]},
+    gin:{ico:'🤸',tit:'Ginástica',c:['#ec4899','#be185d'],campos:[['aidGinastica','Ginástica']]}
+  };
+  const barra=(t,back,x)=>`<div style="display:flex;align-items:center;gap:8px;margin-bottom:12px;flex-wrap:wrap"><button type="button" class="btn sem1-nav" data-view="${back}" style="padding:7px 12px;font-size:12px;font-weight:700">← Voltar</button><div style="flex:1;min-width:140px;font-size:14px;font-weight:700;color:var(--navy)">${t}</div>${x||''}</div>`;
+  const tdS='padding:5px 8px;border:1px solid var(--border);text-align:center;font-size:13px';
+  const thS='padding:8px 10px;text-align:center;color:#fff;font-weight:600;background:var(--navy);border:1px solid rgba(255,255,255,0.15);position:sticky;top:0;z-index:2';
+  const wrap=(inner,max)=>`<div id="aval-table-wrapper" style="overflow:auto;max-height:calc(100vh - 300px);min-height:200px"><table style="width:100%;${max?'max-width:'+max+';':''}border-collapse:collapse;font-size:13px">${inner}</table></div>`;
+  const card=(view,ico,tit,sub,c,p)=>`<button type="button" class="sem1-nav" data-view="${view}" style="font:inherit;color:#fff;background:linear-gradient(135deg,${c[0]},${c[1]});border:0;border-radius:14px;padding:${mob?'8px':'18px'};cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:${mob?6:12}px;text-align:center;box-shadow:0 2px 8px rgba(0,0,0,.2)"><span style="font-size:${mob?34:76}px;line-height:1">${ico}</span><b style="font-size:${mob?15:21}px;line-height:1.15">${tit}</b><span style="font-size:${mob?11:13}px;opacity:.92;line-height:1.25">${sub}</span>${p===undefined?'':`<span style="width:100%;max-width:220px;height:7px;border-radius:4px;background:rgba(255,255,255,.3);overflow:hidden;display:block"><i style="display:block;height:100%;width:${p}%;background:#fff"></i></span>`}</button>`;
+  const grid=(n,inner)=>`<div style="display:grid;grid-template-columns:repeat(${mob?2:n},1fr);gap:12px;${mob?'grid-template-rows:repeat(2,minmax(0,1fr));height:calc(100vh - 410px);height:calc(100dvh - 410px);min-height:300px;':'grid-auto-rows:1fr;min-height:max(260px,calc(100vh - 340px));'}">${inner}</div>`;
+  const nCamp=ks=>al.filter(a=>ks.some(([k])=>tem(dados[k]?.[a.nome]))).length;
+  const pc=n=>al.length?Math.round(n/al.length*100):0;
+  if(v==='final') return barra('📋 Grelha Final <span style="font-weight:500;font-size:12px;color:var(--gray)">(todas as colunas editáveis; as alterações aparecem também nos botões)</span>','home')+finalTable;
+  if(v==='mod') return barra('🏃 Modalidades / Atividades <span style="font-weight:500;font-size:12px;color:var(--gray)">(escolhe o grupo)</span>','home')
+    +grid(4,Object.keys(MODS).map(k=>{const m=MODS[k],n=nCamp(m.campos);return card(k,m.ico,m.tit,n+'/'+al.length+' alunos avaliados',m.c,pc(n))}).join(''));
+  if(MODS[v]){const m=MODS[v];
+    const rows=al.map((a,i)=>`<tr data-ano="${esc(turma.ano)}" style="background:${i%2?'var(--card)':'var(--gray2)'}"><td style="${tdS};color:var(--gray);font-size:11px;width:34px">${a.num}</td><td style="${tdS};text-align:left;font-weight:600">${esc(a.nome)}</td>${m.campos.map(([k])=>`<td style="${tdS};padding:3px;background:#f0fdf4"><select class="aid-crit-select" data-campo="${k}" data-nome="${esc(a.nome)}" style="width:120px;text-align:center;border:1px solid #86efac;border-radius:5px;padding:5px 3px;font-size:13px;font-weight:600;background:transparent;color:#14532d;cursor:pointer"><option value="">—</option>${NIV.map(n=>`<option value="${n}"${dados[k]?.[a.nome]===n?' selected':''}>${n}</option>`).join('')}</select></td>`).join('')}</tr>`).join('');
+    return barra(m.ico+' '+m.tit,'mod')+wrap(`<thead><tr><th style="${thS};width:34px">#</th><th style="${thS};text-align:left">Nome</th>${m.campos.map(([k,l])=>`<th style="${thS}">${l}</th>`).join('')}</tr></thead><tbody>${rows}</tbody>`,m.campos.length>1?'720px':'520px');
+  }
+  if(v==='atit'){
+    const opts=sel=>`<option value="">—</option>${oV.map(o=>`<option value="${o}"${parseFloat(sel)===o?' selected':''}>${o}</option>`).join('')}`;
+    const sel=(cls,a,val)=>`<td style="${tdS};padding:3px;background:#fef3c7"><select class="${cls}" data-nome="${esc(a.nome)}" style="width:72px;text-align:center;border:1px solid #fbbf24;border-radius:5px;padding:5px 3px;font-size:14px;font-weight:600;background:transparent;color:#6b2d0a;cursor:pointer">${opts(val)}</select></td>`;
+    const rows=al.map((a,i)=>{const r=parseFloat(dados.aidResponsab?.[a.nome])||0,e=parseFloat(dados.aidExigencia?.[a.nome])||0;const fin=(r||e)?Math.round((r+e)*10)/10:'';
+      return `<tr data-ano="${esc(turma.ano)}" style="background:${i%2?'var(--card)':'var(--gray2)'}"><td style="${tdS};color:var(--gray);font-size:11px;width:34px">${a.num}</td><td style="${tdS};text-align:left;font-weight:600">${esc(a.nome)}</td>${sel('aid-responsab',a,dados.aidResponsab?.[a.nome])}${sel('aid-exigencia',a,dados.aidExigencia?.[a.nome])}<td class="aid-atit-final" style="${tdS};font-weight:800;color:#fff;background:#431407">${fin}</td></tr>`}).join('');
+    return barra('🤝 Atitudes e Valores','home')+wrap(`<thead><tr><th style="${thS};width:34px">#</th><th style="${thS};text-align:left">Nome</th><th style="${thS}">Responsabilidade e Integridade</th><th style="${thS}">Exigência e Excelência</th><th style="${thS}">Class. Atitudes</th></tr></thead><tbody>${rows}</tbody>`,'760px');
+  }
+  // home
+  const todos=Object.values(MODS).flatMap(m=>m.campos);
+  const nM=nCamp(todos);
+  const nA=al.filter(a=>tem(dados.aidResponsab?.[a.nome])&&tem(dados.aidExigencia?.[a.nome])).length;
+  return grid(3,card('mod','🏃','Modalidades / Atividades',nM+'/'+al.length+' alunos avaliados',['#16a34a','#15803d'],pc(nM))
+    +card('atit','🤝','Atitudes e Valores',nA+'/'+al.length+' alunos',['#7c3aed','#6d28d9'],pc(nA))
+    +card('final','📋','Grelha Final','Todas as colunas, editável',['#2563eb','#1d4ed8']));
+}
+
 function renderAvaliacaoSub(turma){
   if(!S.avaliacao) S.avaliacao={};
   const mob=isMobile();
@@ -2800,7 +2981,7 @@ function renderAvaliacaoSub(turma){
       const fitPontosParaTotal=isSem2?(mediaPontos||0):(pontos||0);
       const totalPontos=(pontosAtiv||0)+fitPontosParaTotal+(conhecPontos===''?0:conhecPontos);
       const totalPontosDisp=(pontosAtiv||fitPontosParaTotal||conhecPontos!=='')?Math.round(totalPontos*100)/100:'';
-      return `<tr style="background:${bg}" data-ano="${esc(turma.ano)}">
+      return `<tr style="background:${bg}" data-ano="${esc(turma.ano)}" data-conh1s="${esc(String(conhecClassif1s))}">
         <td style="padding:5px 8px;border:1px solid var(--border);text-align:center;color:var(--gray);font-weight:600;position:sticky;left:0;z-index:2;background:${bg}">${num}</td>
         <td style="padding:5px 10px;border:1px solid var(--border);font-weight:500;color:var(--navy);position:sticky;left:32px;z-index:2;background:${bg};box-shadow:2px 0 5px rgba(0,0,0,0.10)">${esc(nome)}</td>
         <td style="padding:5px 8px;border:1px solid var(--border);text-align:center;font-weight:700;font-size:14px;color:#dc2626">${nPM||''}</td>
@@ -3113,6 +3294,16 @@ function renderAvaliacaoSub(turma){
     </tr>`;
   }).join('');
 
+  const s1on=filterAvaliacaoSub==='sem1'||filterAvaliacaoSub==='sem2'||filterAvaliacaoSub==='aid';
+  const s1tab=!s1on||(sem1View!=='home'&&sem1View!=='ativ'&&sem1View!=='mod'); // há tabela no ecrã (PDF / observações gerais)
+  const tabelaGrelha=`<div id="aval-table-wrapper" style="overflow-x:auto;overflow-y:auto;-webkit-overflow-scrolling:touch;max-height:calc(100vh - 300px);min-height:200px">
+    <table style="width:100%;border-collapse:collapse;font-size:12px">
+      <thead>${thead}</thead>
+      <tbody>${bodyRows}</tbody>
+    </table>
+    </div>`;
+  const mainBlock=s1on?(filterAvaliacaoSub==='aid'?aidBody(turma,dados,tabelaGrelha,mob):sem1Body(turma,dados,ativTitulos,tabelaGrelha,mob)):tabelaGrelha;
+
   return `<div class="card">
     <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:16px">
       ${mob?'':`<div style="font-size:14px;font-weight:700;color:var(--navy)">${(subLabels[filterAvaliacaoSub]||'')} — ${esc(turma.nome)}</div>`}
@@ -3120,21 +3311,16 @@ function renderAvaliacaoSub(turma){
         ${showExtra?`<button class="btn btn-conf-curr" data-turma="${turma.id}" style="background:#fff7ed;border-color:#fdba74;color:#9a3412;font-size:12px;font-weight:700">🧭 Conferência curricular</button>`:''}
         ${showExtra?`<button class="btn btn-relatorio-turma" data-tipo="aid" data-turma="${turma.id}" style="background:#ede9fe;border-color:#c4b5fd;color:#5b21b6;font-size:12px;font-weight:700">📑 Relatório PDF</button>`:''}
         ${isSem2?`<button class="btn" onclick="importarModalidadesSem1('${turma.id}')" style="background:#eff6ff;border-color:#93c5fd;color:#1d4ed8;font-size:11px;font-weight:700;line-height:1.3;padding:4px 10px;text-align:center">📥 Importar notas<br>modalidades 1ºS</button>`:""}
-        <button class="btn" id="exportPdfAvalBtn" style="background:#fee2e2;border-color:#fca5a5;color:#991b1b;font-size:12px;font-weight:700">📄 Exportar PDF</button>
+        ${s1tab?`<button class="btn" id="exportPdfAvalBtn" style="background:#fee2e2;border-color:#fca5a5;color:#991b1b;font-size:12px;font-weight:700">📄 Exportar PDF</button>`:''}
         <button class="btn" id="exportExcelAvalBtn" style="background:#16a34a;color:#fff;border-color:#15803d">📊 Exportar Excel</button>
         <button class="btn btn-primary" id="saveAvalBtn">💾 Guardar</button>
       </div>
     </div>
-    <div id="aval-table-wrapper" style="overflow-x:auto;overflow-y:auto;-webkit-overflow-scrolling:touch;max-height:calc(100vh - 300px);min-height:200px">
-    <table style="width:100%;border-collapse:collapse;font-size:12px">
-      <thead>${thead}</thead>
-      <tbody>${bodyRows}</tbody>
-    </table>
-    </div>
-    <div style="margin-top:16px">
+    ${mainBlock}
+    ${s1tab?`<div style="margin-top:16px">
       <label style="font-size:11px;font-weight:700;color:var(--gray);text-transform:uppercase;letter-spacing:0.5px">Observações gerais</label>
       <textarea id="avalObs" rows="3" style="width:100%;margin-top:6px;border:1px solid var(--border);border-radius:6px;padding:8px;font-size:13px;box-sizing:border-box;resize:vertical" placeholder="Observações gerais sobre a turma...">${esc(dados.obs||'')}</textarea>
-    </div>
+    </div>`:''}
   </div>`;
 }
 
@@ -3837,7 +4023,7 @@ function renderSucessoTable(t){
   </div>`;
 }
 
-function renderTurmaCard(t){
+function renderTurmaCard(t,hideMods){
   const aulas=getAulasDadasPlanificacao(t.id);
   const prev=getAulasPrevistas(t.id);
   const modsBySem=getModalidadesCountsBySem(t.id);
@@ -3863,7 +4049,7 @@ function renderTurmaCard(t){
       </div>`:''}
     </div>`:'';
 
-  return `<div class="turma-card">
+  return `<div class="turma-card${hideMods?' tc-big':''}">
     <div class="turma-header">
       <span class="turma-nome">${esc(t.nome)}</span>
       <span class="turma-ano">${t.ano}</span>
@@ -3875,8 +4061,8 @@ function renderTurmaCard(t){
         <tr><td>Previstas</td><td>${prev.s1}</td><td>${prev.s2}</td>${is3p?`<td>—</td>`:''}<td><strong>${prev.s1+prev.s2}</strong></td></tr>
         <tr><td>Dadas</td><td><span style="color:var(--green);font-weight:600">${aulas.s1}</span></td><td><span style="color:var(--green);font-weight:600">${aulas.s2}</span></td>${is3p?`<td><span style="color:var(--green);font-weight:600">—</span></td>`:''}<td><strong style="color:var(--green)">${aulas.s1+aulas.s2}</strong></td></tr>
       </table>
-      ${modsHtml}
-      ${renderSucessoTable(t)}
+      ${hideMods?'':modsHtml}
+      <div class="sucesso-wrap">${renderSucessoTable(t)}</div>
       <div style="margin-top:10px;display:flex;gap:6px">
         <button class="btn btn-sm" style="flex:1" data-edtturma="${t.id}">✏️ Editar</button>
         <button class="btn btn-sm btn-danger" data-delturma="${t.id}">🗑️</button>
@@ -3885,24 +4071,111 @@ function renderTurmaCard(t){
   </div>`;
 }
 
+// === Gráficos do quadro da turma (separador Turmas) ===
+function renderTurmaGraficos(t,fit){
+  const lbl1=getLabelPeriodo(1), lbl2=getLabelPeriodo(2);
+  const C1=['#93c5fd','#1d4ed8'], C2=['#86efac','#16a34a'], CA=['#fca5a5','#dc2626'];
+  // barra: ajusta-se à altura disponível (máx. 18px) para tudo caber no ecrã
+  const bar=(pct,c,txt)=>`<div style="display:flex;align-items:stretch;gap:8px;flex:1 1 0;min-height:4px;max-height:18px"><div style="flex:1;border-radius:8px;background:var(--gray2);overflow:hidden"><div style="width:${Math.max(0,Math.min(100,pct))}%;height:100%;border-radius:8px;background:linear-gradient(90deg,${c[0]},${c[1]});animation:tgGrow .8s ease-out"></div></div><span style="min-width:34px;text-align:right;font-size:12px;font-weight:700;color:var(--navy);align-self:center;line-height:1">${txt}</span></div>`;
+  const barF=(pct,c)=>`<div style="flex:1 1 0;min-height:3px;max-height:12px;border-radius:6px;background:var(--gray2);overflow:hidden"><div style="width:${Math.max(0,Math.min(100,pct))}%;height:100%;border-radius:6px;background:linear-gradient(90deg,${c[0]},${c[1]});animation:tgGrow .8s ease-out"></div></div>`;
+  const barras=(inner)=>`<div style="flex:1;align-self:stretch;min-height:0;display:flex;flex-direction:column;gap:3px;justify-content:center">${inner}</div>`;
+  const panel=(titulo,sub,corpo,fl)=>`<div style="background:var(--card);border:1px solid var(--border);border-radius:12px;box-shadow:0 1px 3px rgba(0,0,0,.06);padding:14px 18px;display:flex;flex-direction:column;${fit?'flex:'+(fl||1)+' 1 0;min-height:0;':'flex:none;min-height:280px;'}"><div style="display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin-bottom:8px;flex-shrink:0"><div style="font-size:14px;font-weight:700;color:var(--navy)">${titulo}</div><div style="font-size:11px;color:var(--gray)">${sub||''}</div></div><div style="flex:1;min-height:0;overflow:hidden;display:flex;flex-direction:column;gap:4px">${corpo}</div></div>`;
+  const leg=(cor,txt)=>`<span style="display:inline-flex;align-items:center;gap:5px;font-size:11px;color:var(--gray)"><i style="width:10px;height:10px;border-radius:3px;background:${cor};display:inline-block"></i>${txt}</span>`;
+  const rowMin=fit?18:30;
+
+  // 1) Modalidades lecionadas: TODAS as modalidades (com ou sem aulas), em colunas para caberem sem scroll
+  const cont=getModalidadesCountsBySem(t.id);
+  const nomes=[...MODALIDADES,...Object.keys(cont).filter(m=>!MODALIDADES.includes(m))];
+  const mods=nomes.map(m=>({m,s1:cont[m]?.s1||0,s2:cont[m]?.s2||0})).sort((a,b)=>(b.s1+b.s2)-(a.s1+a.s2)||a.m.localeCompare(b.m,'pt'));
+  const max=Math.max(1,...mods.map(x=>Math.max(x.s1,x.s2)));
+  const temS2=mods.some(x=>x.s2>0);
+  const cols=!fit?1:(mods.length>20?3:(mods.length>10?2:1));
+  const linhas=Math.ceil(mods.length/cols);
+  const celula=x=>{const z=x.s1+x.s2===0;return `<div style="display:flex;align-items:center;gap:8px;min-height:0;${z?'opacity:.5;':''}"><div style="width:${cols>1?104:130}px;flex-shrink:0;font-size:12px;font-weight:600;color:var(--navy);line-height:1.1">${esc(x.m)}</div>${barras(barF(x.s1/max*100,C1)+(temS2?barF(x.s2/max*100,C2):''))}<div style="min-width:${temS2?42:20}px;text-align:right;font-size:12px;font-weight:800;white-space:nowrap;line-height:1"><span style="color:${C1[1]}">${x.s1}</span>${temS2?`<span style="color:var(--gray);font-weight:400"> · </span><span style="color:${C2[1]}">${x.s2}</span>`:''}</div></div>`};
+  const corpoMods=`<div style="flex:1;min-height:0;display:grid;grid-auto-flow:column;grid-template-rows:repeat(${linhas},minmax(${fit?0:30}px,1fr));grid-template-columns:repeat(${cols},minmax(0,1fr));column-gap:26px;row-gap:2px">${mods.map(celula).join('')}</div>`;
+  const totalAulas=mods.reduce((q,x)=>q+x.s1+x.s2,0), comAulas=mods.filter(x=>x.s1+x.s2>0).length;
+  const p1=panel('🏐 Modalidades lecionadas',`${comAulas} de ${mods.length} com aulas · ${totalAulas} aulas &nbsp; ${leg(C1[1],lbl1)} ${temS2?leg(C2[1],lbl2):''}`,corpoMods,3);
+
+  // 2) Qualidade do sucesso: colunas agrupadas (AID | 1º | 2º) por nível, com a % em cima de cada coluna
+  const d=calcSucessoTurma(t);
+  let p2='';
+  if(d){
+    const {aid,s1,s2,basico}=d;
+    const bandas=basico?[[5,'Nível 5'],[4,'Nível 4'],[3,'Nível 3'],[2,'Nível 2'],[1,'Nível 1']]:[['>18a20','18 a 20'],['14a17','14 a 17'],['10a13','10 a 13'],['8a9','8 a 9'],['<8','< 8']];
+    const series=[['AID',aid,CA],[lbl1,s1,C1],[lbl2,s2,C2]].filter(x=>x[1]);
+    const pc=(sem,k)=>{const v=sem.qual?.[k];return sem.total&&v?Math.round(v/sem.total*100):0};
+    const escala=Math.max(20,Math.ceil(Math.max(0,...bandas.flatMap(([k])=>series.map(([n,sem])=>pc(sem,k))))/10)*10);
+    const kpis=[['AID',aid,CA[1]],[lbl1,s1,C1[1]],[lbl2,s2,C2[1]]].map(([n,sem,c])=>`<div style="flex:1;display:flex;flex-direction:column;justify-content:center;border-left:4px solid ${c};border-radius:10px;background:var(--gray2);padding:2px 12px;min-height:0"><div style="font-size:11px;color:var(--gray);line-height:1.2">${n}</div><div style="font-size:22px;font-weight:800;color:${c};line-height:1.15">${sem?sem.taxaSucesso+'%':'—'}</div></div>`).join('');
+    const coluna=(p,c)=>`<div style="flex:1;max-width:48px;min-width:0;display:flex;flex-direction:column;justify-content:flex-end"><div style="flex:${escala-p} 1 0"></div><div style="height:15px;line-height:15px;text-align:center;font-size:12px;font-weight:800;color:${p?c[1]:'var(--gray)'};white-space:nowrap">${p}%</div><div style="flex:${p} 0 0;min-height:${p?3:2}px;border-radius:5px 5px 0 0;background:${p?`linear-gradient(180deg,${c[0]},${c[1]})`:'var(--border)'};transform-origin:bottom;animation:tgUp .8s ease-out"></div></div>`;
+    const grupos=bandas.map(([k])=>`<div style="flex:1;min-width:0;display:flex;align-items:stretch;justify-content:center;gap:5px">${series.map(([n,sem,c])=>coluna(pc(sem,k),c)).join('')}</div>`).join('');
+    const rotulos=bandas.map(([k,l])=>`<div style="flex:1;min-width:0;text-align:center;font-size:12px;font-weight:700;color:var(--navy)">${l}</div>`).join('');
+    const grafico=`<div style="flex:1;min-width:0;display:flex;flex-direction:column"><div style="flex:1;min-height:0;display:flex;gap:48px;border-bottom:2px solid var(--border);padding:0 28px">${grupos}</div><div style="display:flex;gap:48px;padding:5px 28px 0;flex-shrink:0">${rotulos}</div></div>`;
+    let corpo=`<div style="flex:1;min-height:0;display:flex;gap:18px"><div style="width:150px;flex-shrink:0;display:flex;flex-direction:column;gap:8px"><div style="font-size:11px;color:var(--gray);flex-shrink:0">Taxa de sucesso (${basico?'≥ 3':'≥ 10'})</div>${kpis}</div>${grafico}</div>`;
+    if(!fit){
+      // telemóvel: barras horizontais (3 por nível) com a % ao lado, sem sobreposições
+      const hb=(p,c)=>`<div style="display:flex;align-items:center;gap:6px;height:16px"><div style="flex:1;height:11px;border-radius:6px;background:var(--gray2);overflow:hidden"><div style="width:${Math.max(0,Math.min(100,p/escala*100))}%;height:100%;border-radius:6px;background:linear-gradient(90deg,${c[0]},${c[1]});animation:tgGrow .8s ease-out"></div></div><span style="min-width:36px;text-align:right;font-size:12px;font-weight:800;color:${c[1]};line-height:1">${p}%</span></div>`;
+      corpo=`<div style="display:flex;gap:8px;margin-bottom:8px">${kpis}</div>`+bandas.map(([k,l])=>`<div style="display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--border)"><div style="width:58px;flex-shrink:0;font-size:12px;font-weight:700;color:var(--navy)">${l}</div><div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:4px">${series.map(([n,sem,c])=>hb(pc(sem,k),c)).join('')}</div></div>`).join('');
+    }
+    p2=panel('📊 Qualidade do sucesso',`% de alunos por nível &nbsp; ${leg(CA[1],'AID')} ${s1?leg(C1[1],lbl1):''} ${s2?leg(C2[1],lbl2):''}`,corpo,2);
+  }
+  const css=`@keyframes tgGrow{from{width:0}}
+@keyframes tgUp{from{transform:scaleY(0)}}
+.tc-big{flex:1;min-height:0;display:flex;flex-direction:column;font-size:clamp(10px,1.35vh,15px)}
+.tc-big .turma-header{padding:.9em 1.2em}.tc-big .turma-nome{font-size:2.4em}.tc-big .turma-ano{font-size:.9em}
+.tc-big .turma-body{flex:1;min-height:0;display:flex;flex-direction:column;overflow:hidden;padding:1em 1.3em}
+.tc-big .turma-stat{font-size:1.4em;padding:.4em 0}
+.tc-big .mini-table{font-size:1.1em}.tc-big .mini-table td,.tc-big .mini-table th{padding:.4em .6em}
+.tc-big .sucesso-wrap{flex:1;display:flex;flex-direction:column;min-height:0}
+.tc-big .sucesso-wrap>div{flex:1;display:flex;flex-direction:column;min-height:0;margin-top:1em!important}
+.tc-big .sucesso-wrap table{flex:1;font-size:1em!important}
+.tc-big .sucesso-wrap td,.tc-big .sucesso-wrap th{font-size:1em!important;padding:.3em .4em!important}
+.tc-big .turma-body>div:last-child{display:none!important}`; // Editar/Eliminar passam para o canto superior direito
+  return `<style>${css}</style><div style="display:flex;flex-direction:column;gap:16px;min-width:0;min-height:0">${p1}${p2}</div>`;
+}
+
 // === TURMAS ===
 function renderTurmas(){
   const anos=['todos',...ANOS_ESC];
   const filterAno=window._filterTurmasAno||'todos';
   const turmasFiltradas=filterAno==='todos'?S.turmas:S.turmas.filter(t=>t.ano===filterAno);
+  // Turma aberta: mostra o quadro da turma (o cartão); caso contrário, um botão por turma
+  const aberta=window._turmaAberta!=null?S.turmas.find(t=>String(t.id)===String(window._turmaAberta)):null;
+  if(aberta){
+    return `<div>
+      <div style="display:flex;align-items:center;gap:10px;margin-bottom:16px;flex-wrap:wrap">
+        <button class="btn" data-voltarturmas style="font-weight:700">← Turmas</button>
+        <div class="section-title" style="margin:0;flex:1">${esc(aberta.nome)} — ${esc(S.anoLetivo)}</div>
+        <button class="btn btn-primary" data-edtturma="${aberta.id}" title="Editar turma (adicionar ou retirar alunos)" style="font-weight:700">✏️ Editar turma</button>
+        <button class="btn btn-danger" data-delturma="${aberta.id}" title="Eliminar turma">🗑️</button>
+      </div>
+      <div style="display:grid;grid-template-columns:${isMobile()?'1fr':'minmax(400px,34%) minmax(0,1fr)'};${isMobile()?'':'grid-template-rows:minmax(0,1fr);height:max(520px,calc(100vh - 235px));'}gap:16px">
+        <div style="display:flex;flex-direction:column;min-height:0">${renderTurmaCard(aberta,true)}</div>
+        ${renderTurmaGraficos(aberta,!isMobile())}
+      </div>
+    </div>`;
+  }
+  const PAL_ANO={'7º':['#0ea5e9','#0369a1'],'8º':['#16a34a','#166534'],'9º':['#d97706','#92400e'],'10º':['#f97316','#c2410c'],'11º':['#7c3aed','#6d28d9'],'12º':['#e11d48','#9f1239']};
+  const mobT=isMobile();
+  const botoesTurmas=turmasFiltradas.map(t=>{
+    const pc=PAL_ANO[t.ano]||['#2563eb','#1d4ed8'];
+    const au=getAulasDadasPlanificacao(t.id), pv=getAulasPrevistas(t.id);
+    return `<button type="button" data-abrirturma="${t.id}" style="font:inherit;color:#fff;background:linear-gradient(135deg,${pc[0]},${pc[1]});border:0;border-radius:${mobT?12:14}px;padding:${mobT?'6px':'18px'};cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:${mobT?3:8}px;min-height:${mobT?0:150}px;box-shadow:0 2px 8px rgba(0,0,0,.2)"><b style="font-size:${mobT?28:46}px;letter-spacing:.5px;line-height:1.1">${esc(t.nome)}</b><span style="font-size:${mobT?12:16}px;opacity:.92">${esc(t.ano)} · ${t.alunos.length} alunos</span><span style="font-size:${mobT?11:14}px;opacity:.85">Aulas dadas ${au.s1+au.s2}/${pv.s1+pv.s2}</span></button>`;
+  }).join('');
+  // 8 cartões por defeito: as vagas sem turma ficam como "Nova turma"
+  const vagasT=Math.max(0,8-turmasFiltradas.length);
+  const cartoesVazios=Array.from({length:vagasT},()=>`<button type="button" data-novaturma style="font:inherit;color:var(--gray);background:var(--gray2);border:2px dashed var(--border);border-radius:${mobT?12:14}px;padding:${mobT?'6px':'18px'};cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:${mobT?4:10}px;min-height:${mobT?0:150}px"><span style="font-size:${mobT?26:54}px;line-height:1">➕</span><b style="font-size:${mobT?13:20}px">Nova turma</b></button>`).join('');
   return `<div>
-    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:16px">
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:${mobT?10:16}px">
       <div class="section-title" style="margin:0">Turmas — ${esc(S.anoLetivo)}</div>
       <button class="btn btn-primary" id="addTurmaBtn">+ Nova Turma</button>
     </div>
-    <div class="filter-bar" style="margin-bottom:16px">
-      <div style="display:flex;gap:6px;flex-wrap:wrap">
+    <div class="filter-bar" style="margin-bottom:${mobT?10:16}px">
+      <div style="display:flex;gap:6px;${mobT?'flex-wrap:nowrap;overflow-x:auto;max-width:100%;padding-bottom:2px':'flex-wrap:wrap'}">
         ${anos.map(a=>`<button class="btn btn-sm${filterAno===a?' btn-primary':''}" data-filtroano="${a}">${a==='todos'?'Todos os Anos':a}</button>`).join('')}
       </div>
-      <span style="font-size:12px;color:var(--gray);margin-left:auto">${turmasFiltradas.length} turma${turmasFiltradas.length!==1?'s':''}</span>
+      ${mobT?'':`<span style="font-size:12px;color:var(--gray);margin-left:auto">${turmasFiltradas.length} turma${turmasFiltradas.length!==1?'s':''}</span>`}
     </div>
-    <div class="turma-grid">${turmasFiltradas.map(t=>renderTurmaCard(t)).join('')}</div>
-    ${turmasFiltradas.length===0?`<div class="empty-msg">${S.turmas.length===0?'Sem turmas. Clique em "+ Nova Turma" para começar.':'Nenhuma turma para este filtro.'}</div>`:''}
+    <div style="display:grid;grid-template-columns:repeat(${mobT?2:4},1fr);gap:${mobT?10:14}px;${mobT?(Math.ceil((turmasFiltradas.length+vagasT)/2)<=4?'grid-template-rows:repeat(4,minmax(0,1fr));height:calc(100vh - 215px);height:calc(100dvh - 215px);min-height:420px;':'grid-auto-rows:110px;'):'grid-auto-rows:1fr;min-height:max(400px,calc(100vh - 245px));'}">${botoesTurmas}${cartoesVazios}</div>
   </div>`;
 }
 
@@ -5381,7 +5654,9 @@ function renderContadorAulasPainel(){
 }
 
 // === SEMANAL ===
+const PALETA_ANO={'7º':['#0ea5e9','#0369a1'],'8º':['#16a34a','#166534'],'9º':['#d97706','#92400e'],'10º':['#f97316','#c2410c'],'11º':['#7c3aed','#6d28d9'],'12º':['#e11d48','#9f1239']};
 function renderSemanal(){
+  const _h=new Date();const hojeStr=_h.getFullYear()+'-'+String(_h.getMonth()+1).padStart(2,'0')+'-'+String(_h.getDate()).padStart(2,'0');
   const semanas=getSemanasLetivas();
   const idx=Math.max(0,Math.min(currentWeekOffset,semanas.length-1));
   const semana=semanas[idx];
@@ -5394,6 +5669,22 @@ function renderSemanal(){
   if(isCurrentWeek) fetchWeatherWeek(semana);
 
   return `<div>
+    <style>
+.plano-wrap{border:1px solid var(--border);border-radius:14px;box-shadow:0 2px 10px rgba(15,23,42,.08);background:var(--card);overflow-y:hidden}
+.plano-wrap .schedule-table th{background:linear-gradient(135deg,#1a2d4a,#27466f);font-size:12px;padding:10px 6px;border:0}
+.plano-wrap .schedule-table th.dia-hoje{background:linear-gradient(135deg,#2563eb,#1d4ed8)}
+.plano-wrap .schedule-table th.dia-feriado{background:linear-gradient(135deg,#dc2626,#991b1b)}
+.plano-wrap .schedule-table th.dia-pausa{background:linear-gradient(135deg,#d97706,#92400e)}
+.pill-hoje{background:#fff;color:#1d4ed8;font-size:9px;font-weight:800;padding:1px 6px;border-radius:8px;vertical-align:middle}
+.plano-wrap .time-col{background:var(--gray2);font-weight:700;color:var(--navy)}
+td.dia-trancado{background:repeating-linear-gradient(135deg,#fee2e2,#fee2e2 12px,#fecaca 12px,#fecaca 24px);vertical-align:middle;text-align:center}
+td.dia-trancado.pausa{background:repeating-linear-gradient(135deg,#fef3c7,#fef3c7 12px,#fde68a 12px,#fde68a 24px)}
+.trancado-box{display:inline-flex;flex-direction:column;align-items:center;gap:6px;background:rgba(255,255,255,.88);border-radius:14px;padding:18px 22px;box-shadow:0 2px 8px rgba(0,0,0,.12)}
+.trancado-ico{font-size:38px;line-height:1}.trancado-tit{font-size:16px;font-weight:800;color:#991b1b}.trancado-sub{font-size:12px;color:#b91c1c}
+td.dia-trancado.pausa .trancado-tit{color:#92400e}td.dia-trancado.pausa .trancado-sub{color:#b45309}
+.aula-turma-pill{display:inline-block;color:#fff;font-weight:800;font-size:12px;padding:1px 10px;border-radius:10px;letter-spacing:.2px;box-shadow:0 1px 3px rgba(0,0,0,.2)}
+@media (max-width:700px){.trancado-box{padding:6px 3px;gap:2px}.trancado-ico{font-size:16px}.trancado-tit{font-size:8px}.trancado-sub{display:none}.aula-turma-pill{font-size:8px;padding:0 5px}}
+</style>
     ${contadorAulasAberto?renderContadorAulasPainel():''}
     <div class="filter-bar">
       <div class="section-title" style="margin:0">Plano Semanal</div>
@@ -5406,7 +5697,7 @@ function renderSemanal(){
       </div>
     </div>
     ${!semana?`<div class="empty-msg">Configure o Calendário Letivo para ver as semanas</div>`:`
-    <div style="${isMobile()?'overflow-x:hidden':'overflow-x:auto'}">
+    <div class="plano-wrap" style="${isMobile()?'overflow-x:hidden':'overflow-x:auto'}">
     <table class="schedule-table" style="${isMobile()?'table-layout:fixed;width:100%':''}">
       <thead><tr><th style="${isMobile()?'width:34px':'width:90px'}">Hora</th>${DIAS.map((d,i)=>{
         const dayDate = semana[i];
@@ -5415,7 +5706,10 @@ function renderSemanal(){
         const dLabel=mob?d.slice(0,3):d;
         const dateLabel=mob?fmtDate(dayDate).slice(0,5):fmtDate(dayDate);
         const wxHtml=wx?(mob?`<br><span title="${wx.desc} · ${wx.tempMin}°–${wx.tempMax}°C" style="font-size:14px;cursor:default;line-height:1.3">${wx.icon}</span>`:`<br><span title="${wx.desc} · ${wx.tempMin}°–${wx.tempMax}°C" style="font-size:22px;cursor:default;line-height:1.4">${wx.icon}</span>`):'';
-        return `<th>${dLabel}<br><small style="font-weight:400;opacity:0.8">${dateLabel}</small>${wxHtml}`;
+        const fech=!!dayDate&&isFeriadoOrPausa(dayDate);
+        const pausaD=fech&&(S.pausas?.includes(dayDate)||(S.pausasIntervalos||[]).some(p=>dayDate>=p.inicio&&dayDate<=p.fim));
+        const hoje=dayDate===hojeStr;
+        return `<th class="${fech?(pausaD?'dia-pausa':'dia-feriado'):(hoje?'dia-hoje':'')}">${fech?(pausaD?'⏸️ ':'🔒 '):''}${dLabel}${hoje?' <span class="pill-hoje">HOJE</span>':''}<br><small style="font-weight:400;opacity:0.85">${dateLabel}</small>${fech?'':wxHtml}`;
       }).join('')}</tr></thead>
       <tbody>${BLOCOS.map((bloco,bi)=>`<tr>
         <td class="time-col">${isMobile()?bloco.slice(0,5):bloco}</td>
@@ -5424,8 +5718,9 @@ function renderSemanal(){
           const dt=getDateForSlot(semana,slot);
           // Feriado/pausa — mostrar mesmo sem aula
           if(dt&&isFeriadoOrPausa(dt)){
+            if(bi>0) return ''; // o dia inteiro fica trancado numa única célula (rowspan)
             const isPausa=S.pausas?.includes(dt)||(S.pausasIntervalos||[]).some(p=>dt>=p.inicio&&dt<=p.fim);
-            return `<td><div class="aula-feriado" style="${isPausa?'background:#fef3c7 !important;color:#92400e':''}">${isPausa?'⏸️ Pausa Letiva':'🌴 Feriado'}</div></td>`;
+            return `<td rowspan="${BLOCOS.length}" class="dia-trancado${isPausa?' pausa':''}"><div class="trancado-box"><div class="trancado-ico">${isPausa?'⏸️':'🔒'}</div><div class="trancado-tit">${isPausa?'Pausa Letiva':'Feriado'}</div><div class="trancado-sub">${fmtDate(dt)}</div></div></td>`;
           }
           // Descobrir turma via mapa activo da semana (não sempre o Mapa 1)
           const _mapaIdx = rotGetMapaParaSemana(idx);
@@ -5477,7 +5772,7 @@ function renderSemanal(){
             : '';
           return `<td><div class="aula-cell has-aula${temSum?' sum-ok':''}" data-slot="${slot}" data-date="${dt||''}" data-sumkey="${sumKey}" data-weekkey="${weekKey}" data-turma="${turmaIdSlot}" style="position:relative;border-left-color:${corEspaco(espacoRot)}">
             ${wxHtml}
-            <div class="aula-turma">${esc(turmaObj.nome)}</div>
+            <div class="aula-turma"><span class="aula-turma-pill" style="background:linear-gradient(135deg,${(PALETA_ANO[turmaObj.ano]||['#2563eb','#1d4ed8'])[0]},${(PALETA_ANO[turmaObj.ano]||['#2563eb','#1d4ed8'])[1]})">${esc(turmaObj.nome)}</span></div>
             <div class="aula-espaco">${espacoRot?chipEspaco(espacoRot):''}</div>
             <div class="aula-modal">${modalidadeSemana||'<span style="color:#ccc;font-style:italic">modalidade</span>'}</div>
             ${temSum?`<div style="font-size:9px;margin-top:2px;line-height:1.3"><span class="aula-sum-pill">✓ Sumário</span>${modalidadeDada?`<span style="color:${modalidadeDada!==modalidadeSemana?'#dc2626':'var(--gray)'};font-weight:${modalidadeDada!==modalidadeSemana?'700':'400'}" title="${modalidadeDada!==modalidadeSemana?'Diferente da modalidade planeada ('+esc(modalidadeSemana||'—')+')':'Igual à modalidade planeada'}"> · ${esc(modalidadeDada)}</span>`:''}</div>`:''}
@@ -5681,76 +5976,114 @@ function renderCalendario(){
   const cfg=S.config||{};
   const modo=cfg.modoPeriodos||'semestres';
   const is3p=(modo==='periodos');
+  const mob=isMobile();
+  const v=(['datas','feriados','pausas','horario'].includes(window._calView))?window._calView:null;
+  const voltar=(t)=>`<div style="display:flex;align-items:center;gap:10px;margin-bottom:16px;flex-wrap:wrap"><button class="btn" data-calvoltar style="font-weight:700">← Calendário</button><div class="section-title" style="margin:0;flex:1">${t}</div></div>`;
+  const dataRow=(rot,attr,val)=>`<div style="display:flex;align-items:center;gap:10px;margin-bottom:8px"><div style="font-size:12px;font-weight:600;color:var(--gray);min-width:32px">${rot}</div><input type="date" class="cal-input" ${attr} value="${val||''}" style="flex:1"></div>`;
 
-  return `<div>
-    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:16px;flex-wrap:wrap;gap:10px">
-      <div class="section-title" style="margin-bottom:0">Calendário Letivo</div>
-    </div>
-    <div class="grid-2 cal-layout" style="gap:20px;align-items:start">
-      <div>
-        <div class="card">
-          <div style="font-size:14px;font-weight:700;color:var(--navy);margin-bottom:14px">📅 Datas Principais</div>
-          <div class="cal-section"><div class="cal-label">Início do Ano Letivo</div>
-            <input type="date" class="cal-input" id="calInicio" value="${cal.inicio||''}"></div>
-          <div style="font-size:12px;font-weight:700;color:var(--navy);margin:10px 0 8px">Início do Ano Letivo por Ano <small style="font-weight:400;color:var(--gray)">(opcional — em branco usa a data geral acima)</small></div>
-          ${ANOS_ESC.map(a=>`<div style="display:flex;align-items:center;gap:10px;margin-bottom:8px">
-            <div style="font-size:12px;font-weight:600;color:var(--gray);min-width:32px">${a}</div>
-            <input type="date" class="cal-input" data-anoinicio="${a}" value="${(cal.inicioAnos&&cal.inicioAnos[a])||''}" style="flex:1">
-          </div>`).join('')}
-          ${is3p ? `
-          <div class="cal-section"><div class="cal-label">Final do 1º Período</div>
-            <input type="date" class="cal-input" id="calFim1p" value="${cal.fim1p||''}"></div>
-          <div class="cal-section"><div class="cal-label">Final do 2º Período</div>
-            <input type="date" class="cal-input" id="calFim2p" value="${cal.fim2p||''}"></div>
-          ` : `
-          <div class="cal-section"><div class="cal-label">Final do 1º Semestre</div>
-            <input type="date" class="cal-input" id="calFim1s" value="${cal.fim1s||''}"></div>
-          `}
-          <div style="font-size:12px;font-weight:700;color:var(--navy);margin:14px 0 8px">Final do ${is3p?'3º Período':'2º Semestre'} por Ano</div>
-          ${ANOS_ESC.map(a=>`<div style="display:flex;align-items:center;gap:10px;margin-bottom:8px">
-            <div style="font-size:12px;font-weight:600;color:var(--gray);min-width:32px">${a}</div>
-            <input type="date" class="cal-input" data-ano="${a}" value="${(cal.fimAnos&&cal.fimAnos[a])||''}" style="flex:1">
-          </div>`).join('')}
-          <button class="btn btn-primary" style="width:100%;margin-top:8px" id="saveCalBtn">💾 Guardar Calendário</button>
-        </div>
-        <div class="card" style="margin-top:16px">
-          <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px">
-            <div style="font-size:14px;font-weight:700;color:var(--navy)">🚫 Feriados</div>
-            <button class="btn btn-sm" id="reporFeriadosBtn" title="Repõe os feriados nacionais de Portugal">↺ Repor feriados oficiais</button>
-          </div>
-          <div style="display:flex;gap:8px;margin-bottom:12px">
-            <input type="date" class="cal-input" id="novoFeriado" style="flex:1">
-            <button class="btn btn-primary" id="addFeriadoBtn">+ Adicionar</button>
-          </div>
-          <div class="feriados-list">${S.feriados.map(f=>`<span class="feriado-tag">${fmtDate(f)}<button data-feriado="${f}" title="Remover">×</button></span>`).join('')}</div>
-          ${S.feriados.length===0?'<div style="color:var(--gray);font-size:12px">Nenhum feriado adicionado.</div>':''}
-        </div>
-        <div class="card" style="margin-top:16px">
-          <div style="font-size:14px;font-weight:700;color:var(--navy);margin-bottom:12px">⏸️ Pausas Letivas</div>
-          <p style="font-size:11px;color:var(--gray);margin-bottom:10px">Defina um intervalo de datas (início e fim inclusive). Todos os dias desse intervalo serão tratados como não letivos.</p>
-          <div style="display:flex;gap:8px;align-items:center;margin-bottom:12px;flex-wrap:wrap">
-            <div style="display:flex;align-items:center;gap:6px;flex:1;min-width:160px">
-              <span style="font-size:11px;font-weight:600;color:var(--gray);white-space:nowrap">De</span>
-              <input type="date" class="cal-input" id="pausaInicio" style="flex:1">
-            </div>
-            <div style="display:flex;align-items:center;gap:6px;flex:1;min-width:160px">
-              <span style="font-size:11px;font-weight:600;color:var(--gray);white-space:nowrap">Até</span>
-              <input type="date" class="cal-input" id="pausaFim" style="flex:1">
-            </div>
-            <button class="btn btn-primary" id="addPausaBtn">+ Adicionar</button>
-          </div>
-          <div class="feriados-list">
-            ${(S.pausasIntervalos||[]).map((p,i)=>`
-              <span class="feriado-tag" style="background:var(--amber2);color:var(--amber)">
-                ${fmtDate(p.inicio)} → ${fmtDate(p.fim)}
-                <button data-pausa="${i}" title="Remover" style="color:var(--amber)">×</button>
-              </span>`).join('')}
-          </div>
-          ${!(S.pausasIntervalos&&S.pausasIntervalos.length)?'<div style="color:var(--gray);font-size:12px">Nenhuma pausa adicionada.</div>':''}
-        </div>
+  // ---- Página inicial: um botão por secção ----
+  if(!v){
+    const nHor=Object.values(S.horario||{}).filter(a=>a&&a.turmaId).length;
+    const nFer=(S.feriados||[]).length, nPau=(S.pausasIntervalos||[]).length;
+    const fim1=is3p?cal.fim1p:cal.fim1s;
+    const card=(view,ico,tit,l1,l2,c1,c2)=>`<button type="button" data-calnav="${view}" style="font:inherit;color:#fff;background:linear-gradient(135deg,${c1},${c2});border:0;border-radius:14px;padding:18px;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;text-align:center;box-shadow:0 2px 8px rgba(0,0,0,.2);min-height:${mob?150:0}px"><span style="font-size:${mob?44:76}px;line-height:1">${ico}</span><b style="font-size:${mob?16:22}px">${tit}</b><span style="font-size:${mob?12:14}px;opacity:.93;line-height:1.5">${l1}<br>${l2}</span></button>`;
+    return `<div>
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:16px;flex-wrap:wrap;gap:10px">
+        <div class="section-title" style="margin-bottom:0">Calendário Letivo</div>
       </div>
-      <div class="card cal-horario-card" style="${isMobile()?'':'position:sticky;top:0;height:calc(100vh - 160px);min-height:420px;display:flex;flex-direction:column'}">
+      <div style="display:grid;grid-template-columns:repeat(${mob?2:4},1fr);gap:14px;${mob?'':'grid-auto-rows:1fr;min-height:max(400px,calc(100vh - 215px));'}">
+        ${card('datas','📅','Datas Principais','Início: '+(cal.inicio?fmtDate(cal.inicio):'—'),(is3p?'Fim 1º período: ':'Fim 1º semestre: ')+(fim1?fmtDate(fim1):'—'),'#2563eb','#1d4ed8')}
+        ${card('feriados','🚫','Feriados',nFer+' feriado'+(nFer!==1?'s':''),'Lista oficial editável','#dc2626','#991b1b')}
+        ${card('pausas','⏸️','Pausas Letivas',nPau+' pausa'+(nPau!==1?'s':''),'Intervalos não letivos','#d97706','#92400e')}
+        ${card('horario','🗓️','Horário Semanal Base',nHor+' aula'+(nHor!==1?'s':'')+' por semana','Importado do Mapa 1','#16a34a','#166534')}
+      </div>
+    </div>`;
+  }
+
+  // ---- Datas Principais (2 colunas) ----
+  if(v==='datas'){
+    return `<div>
+      ${voltar('📅 Datas Principais')}
+      <div class="card">
+        <div style="display:grid;grid-template-columns:${mob?'1fr':'1fr 1fr'};gap:${mob?'0':'40px'}">
+          <div>
+            <div class="cal-section"><div class="cal-label">Início do Ano Letivo</div>
+              <input type="date" class="cal-input" id="calInicio" value="${cal.inicio||''}"></div>
+            <div style="font-size:12px;font-weight:700;color:var(--navy);margin:10px 0 8px">Início do Ano Letivo por Ano <small style="font-weight:400;color:var(--gray)">(opcional — em branco usa a data geral acima)</small></div>
+            ${ANOS_ESC.map(a=>dataRow(a,`data-anoinicio="${a}"`,cal.inicioAnos&&cal.inicioAnos[a])).join('')}
+          </div>
+          <div>
+            ${is3p ? `
+            <div class="cal-section"><div class="cal-label">Final do 1º Período</div>
+              <input type="date" class="cal-input" id="calFim1p" value="${cal.fim1p||''}"></div>
+            <div class="cal-section"><div class="cal-label">Final do 2º Período</div>
+              <input type="date" class="cal-input" id="calFim2p" value="${cal.fim2p||''}"></div>
+            ` : `
+            <div class="cal-section"><div class="cal-label">Final do 1º Semestre</div>
+              <input type="date" class="cal-input" id="calFim1s" value="${cal.fim1s||''}"></div>
+            `}
+            <div style="font-size:12px;font-weight:700;color:var(--navy);margin:14px 0 8px">Final do ${is3p?'3º Período':'2º Semestre'} por Ano</div>
+            ${ANOS_ESC.map(a=>dataRow(a,`data-ano="${a}"`,cal.fimAnos&&cal.fimAnos[a])).join('')}
+          </div>
+        </div>
+        <button class="btn btn-primary" style="width:100%;margin-top:14px" id="saveCalBtn">💾 Guardar Calendário</button>
+      </div>
+    </div>`;
+  }
+
+  // ---- Feriados ----
+  if(v==='feriados'){
+    return `<div>
+      ${voltar('🚫 Feriados')}
+      <div class="card">
         <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;flex-wrap:wrap;gap:8px">
+          <div style="font-size:12px;color:var(--gray)">${(S.feriados||[]).length} feriado(s) · os dias de feriado aparecem trancados no Plano Semanal</div>
+          <button class="btn btn-sm" id="reporFeriadosBtn" title="Repõe os feriados nacionais de Portugal">↺ Repor feriados oficiais</button>
+        </div>
+        <div style="display:flex;gap:8px;margin-bottom:16px;max-width:520px">
+          <input type="date" class="cal-input" id="novoFeriado" style="flex:1">
+          <button class="btn btn-primary" id="addFeriadoBtn">+ Adicionar</button>
+        </div>
+        <div class="feriados-list">${S.feriados.map(f=>`<span class="feriado-tag">${fmtDate(f)}<button data-feriado="${f}" title="Remover">×</button></span>`).join('')}</div>
+        ${S.feriados.length===0?'<div style="color:var(--gray);font-size:12px">Nenhum feriado adicionado.</div>':''}
+      </div>
+    </div>`;
+  }
+
+  // ---- Pausas letivas ----
+  if(v==='pausas'){
+    return `<div>
+      ${voltar('⏸️ Pausas Letivas')}
+      <div class="card">
+        <p style="font-size:12px;color:var(--gray);margin-bottom:12px">Defina um intervalo de datas (início e fim inclusive). Todos os dias desse intervalo serão tratados como não letivos.</p>
+        <div style="display:flex;gap:8px;align-items:center;margin-bottom:16px;flex-wrap:wrap;max-width:760px">
+          <div style="display:flex;align-items:center;gap:6px;flex:1;min-width:160px">
+            <span style="font-size:11px;font-weight:600;color:var(--gray);white-space:nowrap">De</span>
+            <input type="date" class="cal-input" id="pausaInicio" style="flex:1">
+          </div>
+          <div style="display:flex;align-items:center;gap:6px;flex:1;min-width:160px">
+            <span style="font-size:11px;font-weight:600;color:var(--gray);white-space:nowrap">Até</span>
+            <input type="date" class="cal-input" id="pausaFim" style="flex:1">
+          </div>
+          <button class="btn btn-primary" id="addPausaBtn">+ Adicionar</button>
+        </div>
+        <div class="feriados-list">
+          ${(S.pausasIntervalos||[]).map((p,i)=>`
+            <span class="feriado-tag" style="background:var(--amber2);color:var(--amber)">
+              ${fmtDate(p.inicio)} → ${fmtDate(p.fim)}
+              <button data-pausa="${i}" title="Remover" style="color:var(--amber)">×</button>
+            </span>`).join('')}
+        </div>
+        ${!(S.pausasIntervalos&&S.pausasIntervalos.length)?'<div style="color:var(--gray);font-size:12px">Nenhuma pausa adicionada.</div>':''}
+      </div>
+    </div>`;
+  }
+
+  // ---- Horário semanal base ----
+  return `<div>
+    ${voltar('🗓️ Horário Semanal Base')}
+    <div class="card cal-horario-card" style="${isMobile()?'':'height:calc(100vh - 215px);min-height:420px;display:flex;flex-direction:column'}">
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;flex-wrap:wrap;gap:8px">
           <div style="font-size:14px;font-weight:700;color:var(--navy)">🗓️ Horário Semanal Base</div>
           <button class="btn btn-sm" id="syncHorarioBtn" style="background:#dbeafe;color:#1e40af;border-color:#93c5fd;font-size:11px">🔄 Importar do Mapa 1</button>
         </div>
@@ -5776,7 +6109,6 @@ function renderCalendario(){
         </table>
         </div>
       </div>
-    </div>
   </div>`;
 }
 
@@ -8176,6 +8508,8 @@ function attachEvents(){
   document.querySelectorAll('.nav-item').forEach(el=>{
     el.addEventListener('click',()=>{
       const prevTab = currentTab;
+      window._turmaAberta = null; // ao mudar de separador, voltar aos botões das turmas
+      window._calView = null;     // idem no Calendário Letivo
       currentTab = el.dataset.tab;
       // Ao entrar no separador de Rotação, selecionar automaticamente o mapa da semana atual
       if(currentTab === 'rotacao' && prevTab !== 'rotacao') {
@@ -8330,6 +8664,15 @@ function attachEvents(){
   if(addTurmaBtn) addTurmaBtn.addEventListener('click',()=>{modal={type:'addTurma'};render();});
   document.querySelectorAll('[data-filtroano]').forEach(el=>{
     el.addEventListener('click',()=>{window._filterTurmasAno=el.dataset.filtroano;render();});
+  });
+  document.querySelectorAll('[data-novaturma]').forEach(el=>{
+    el.addEventListener('click',()=>{modal={type:'addTurma'};render();});
+  });
+  document.querySelectorAll('[data-abrirturma]').forEach(el=>{
+    el.addEventListener('click',()=>{window._turmaAberta=el.dataset.abrirturma;render();});
+  });
+  document.querySelectorAll('[data-voltarturmas]').forEach(el=>{
+    el.addEventListener('click',()=>{window._turmaAberta=null;render();});
   });
   document.querySelectorAll('[data-edtturma]').forEach(el=>{
     el.addEventListener('click',()=>{modal={type:'editTurma',id:el.dataset.edtturma};render();});
@@ -8501,6 +8844,7 @@ function attachEvents(){
   const filterAvalTurmaS=document.getElementById('filterAvalTurmaS');
   if(filterAvalTurmaS) filterAvalTurmaS.addEventListener('change',e=>{
     filterAvaliacaoTurma=e.target.value;
+    fitView=null; sem1View='home'; sem1EditNomes=false;
     render();
     if(filterAvaliacaoSub==='fichaaa'){
       const turma=S.turmas.find(t=>t.id==filterAvaliacaoTurma);
@@ -8515,6 +8859,7 @@ function attachEvents(){
   document.querySelectorAll('.aval-sub-btn').forEach(btn=>{
     btn.addEventListener('click',()=>{
       filterAvaliacaoSub=btn.dataset.sub;
+      fitView=null; sem1View='home'; sem1EditNomes=false;
       render();
       if(btn.dataset.sub==='fichaaa'){
         const turma=S.turmas.find(t=>t.id==filterAvaliacaoTurma);
@@ -8551,6 +8896,13 @@ function attachEvents(){
     const sem = filterAvaliacaoSub==='sem2' ? 2 : filterAvaliacaoSub==='sem3' ? 3 : 1;
     exportAvaliacaoExcel(turma, sem);
   });
+
+  // 1º SEMESTRE: navegação entre botões / vistas
+  document.querySelectorAll('.sem1-nav').forEach(b=>b.addEventListener('click',()=>{ sem1View=b.dataset.view||'home'; sem1EditNomes=false; render(); }));
+  document.querySelectorAll('.sem1-edit').forEach(b=>b.addEventListener('click',()=>{ sem1EditNomes=!sem1EditNomes; render(); }));
+
+  // FITESCOLA: navegação entre botões de teste / grelha final / resumo
+  document.querySelectorAll('.fite-nav').forEach(b=>b.addEventListener('click',()=>{ fitView=b.dataset.view||null; render(); }));
 
   // Avaliação FITESCOLA em tempo real — lê género e idade directamente da linha da tabela
   document.querySelectorAll('.fite-input').forEach(el=>{
@@ -8639,12 +8991,14 @@ function attachEvents(){
       });
     } else {
       if(!S.avaliacao[key]) S.avaliacao[key]={notas:{},obsAlunos:{},atividadesTitulos:['ANDEBOL','BASQUETEBOL','FUTEBOL','VOLEIBOL','GINÁSTICA','DANÇA','ATLETISMO','CORFEBOL','FRISBEE','HÓQUEI','ORIENTAÇÃO','RAQUETES','RUGBY','SOFTBOL'],ativNotas:{},obs:''};
-      const titulos=Array(14).fill('');
-      document.querySelectorAll('.ativ-titulo').forEach(el=>{ titulos[parseInt(el.dataset.idx)]=el.value; });
-      if(filterAvaliacaoSub!=='sem2'&&filterAvaliacaoSub!=='sem3'){
+      const tituloEls=document.querySelectorAll('.ativ-titulo');
+      const temTitulos=tituloEls.length>0; // sem a tabela/edição no ecrã, não mexer nos títulos
+      const titulos=Array(14).fill('').map((_,i)=>S.avaliacao[key].atividadesTitulos?.[i]||'');
+      tituloEls.forEach(el=>{ titulos[parseInt(el.dataset.idx)]=el.value; });
+      if(temTitulos&&filterAvaliacaoSub!=='sem2'&&filterAvaliacaoSub!=='sem3'){
         S.avaliacao[key].atividadesTitulos=titulos;
       }
-      if(filterAvaliacaoSub==='sem1'){
+      if(temTitulos&&filterAvaliacaoSub==='sem1'){
         // O 2º e 3º herdam sempre os títulos definidos no 1º
         const sem2Key=`${filterAvaliacaoTurma}__sem2`;
         if(!S.avaliacao[sem2Key]) S.avaliacao[sem2Key]={notas:{},obsAlunos:{},ativNotas:{},obs:''};
@@ -9073,7 +9427,8 @@ function attachEvents(){
     const el1=row.querySelector('.conh-classif');
     const el2=row.querySelector('.conh-classif2s');
     if(!el2) return; // não é linha sem2
-    const v1=el1?.value.trim()!==''?parseFloat(el1.value):null;
+    const raw1=el1?el1.value.trim():String(row.dataset.conh1s??'').trim();
+    const v1=raw1!==''?parseFloat(raw1):null;
     const v2=el2?.value.trim()!==''?parseFloat(el2.value):null;
     const cnt=[v1,v2].filter(v=>v!==null).length;
     const media=cnt>0?Math.round(((v1??0)+(v2??0))/cnt*10)/10:'';
@@ -9779,6 +10134,10 @@ function attachEvents(){
     });
     save();render();
   });
+
+  // Calendário: navegação entre botões e secções
+  document.querySelectorAll('[data-calnav]').forEach(el=>el.addEventListener('click',()=>{window._calView=el.dataset.calnav;render();}));
+  document.querySelectorAll('[data-calvoltar]').forEach(el=>el.addEventListener('click',()=>{window._calView=null;render();}));
 
   // Calendário
   const saveCalBtn=document.getElementById('saveCalBtn');
