@@ -451,6 +451,34 @@
   .splash-title-vertical{display:none;position:absolute;right:clamp(10px,3vw,24px);top:50%;transform:translateY(-50%);z-index:8;pointer-events:none;writing-mode:vertical-rl;text-orientation:mixed;flex-direction:column;align-items:center;justify-content:center}
   .splash-title-vertical span{font-family:'Oswald',sans-serif;font-size:clamp(24px,6.5vw,40px);font-weight:700;color:#fff;letter-spacing:3px;text-shadow:0 2px 12px rgba(0,0,0,0.7);line-height:1}
 
+  /* ── Capa animada ─────────────────────────────────────────────
+     Cada fotografia tem um movimento lento e diferente (efeito Ken Burns), com um ligeiro paralaxe
+     que acompanha o rato. O movimento fica numa camada (::before) por trás do filtro de cor e dos textos. */
+  .splash-quad::before{content:"";position:absolute;inset:-8%;z-index:0;background-image:inherit;background-size:cover;background-position:center;background-repeat:no-repeat;will-change:transform;translate:calc(var(--mx,0)*-14px) calc(var(--my,0)*-10px);transition:translate .35s ease-out}
+  .q1::before{animation:splash-kb1 14s ease-in-out infinite alternate}
+  .q2::before{animation:splash-kb2 16s ease-in-out infinite alternate}
+  .q3::before{animation:splash-kb3 13s ease-in-out infinite alternate}
+  .q4::before{animation:splash-kb4 17s ease-in-out infinite alternate}
+  @keyframes splash-kb1{from{transform:scale(1.05) translate(-2%,1%)}to{transform:scale(1.17) translate(2%,-1%)}}
+  @keyframes splash-kb2{from{transform:scale(1.18) translate(2%,0)}to{transform:scale(1.06) translate(-2%,1%)}}
+  @keyframes splash-kb3{from{transform:scale(1.08) translate(0,2%)}to{transform:scale(1.18) translate(-2%,-2%)}}
+  @keyframes splash-kb4{from{transform:scale(1.06) translate(2%,2%)}to{transform:scale(1.17) translate(-2%,-1%)}}
+  /* ao passar o rato num quadrante, o filtro de cor aligeira e a fotografia ganha vida */
+  .splash-quad::after{transition:opacity .5s ease}
+  .splash-quad:hover::after{opacity:.72}
+  /* entrada: os quadrantes surgem em cascata, depois os títulos */
+  .splash-quad{animation:splash-quad-in 1s cubic-bezier(.2,.7,.2,1) both}
+  .q2{animation-delay:.12s}.q3{animation-delay:.24s}.q4{animation-delay:.36s}
+  @keyframes splash-quad-in{from{opacity:0;transform:scale(1.04)}to{opacity:1;transform:none}}
+  .splash-quad-label{animation:splash-label-in .9s ease .7s both}
+  .splash-sub{animation:splash-label-in 1s ease .9s both}
+  .splash-title{animation:splash-title-in 1s cubic-bezier(.2,.7,.2,1) .5s both}
+  @keyframes splash-label-in{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+  @keyframes splash-title-in{from{opacity:0;transform:translateY(18px) scale(.96);letter-spacing:6px}to{opacity:1;transform:none;letter-spacing:1px}}
+  @media (prefers-reduced-motion:reduce){
+    .splash-quad,.splash-quad::before,.splash-quad-label,.splash-title,.splash-sub,.splash-center-ring{animation:none!important}
+  }
+
 @keyframes pisca-aviso {
   0%,100% { opacity:1; transform:scale(1); box-shadow:0 0 0 0 rgba(220,38,38,0.4); }
   50%      { opacity:0.85; transform:scale(1.04); box-shadow:0 0 0 6px rgba(220,38,38,0); }
@@ -734,6 +762,20 @@ function renderSplash(){
 
   const entrar = ()=>{ initAuth(); };
   document.getElementById('splashEnter').addEventListener('click', entrar);
+
+  // Paralaxe suave: as fotografias deslocam-se ligeiramente com o rato (só em dispositivos com rato)
+  const _card=app.querySelector('.splash-card');
+  if(_card&&window.matchMedia&&matchMedia('(hover:hover)').matches&&!matchMedia('(prefers-reduced-motion: reduce)').matches){
+    let _raf=null;
+    document.getElementById('splashOverlay').addEventListener('mousemove',e=>{
+      if(_raf) return;
+      _raf=requestAnimationFrame(()=>{
+        _raf=null;
+        _card.style.setProperty('--mx',((e.clientX/window.innerWidth-0.5)*2).toFixed(3));
+        _card.style.setProperty('--my',((e.clientY/window.innerHeight-0.5)*2).toFixed(3));
+      });
+    });
+  }
 }
 
 // ── Render do ecrã de login ───────────────────────────────────
@@ -1492,6 +1534,34 @@ function fitEval(val, ref, higher, isMilha){
   }
 }
 
+// Ajusta a altura das linhas da tabela de um teste FITESCOLA para a grelha caber no ecrã sem scroll
+function fitFiteTabela(){
+  const w=document.querySelector('#aval-table-wrapper[data-fitrows]');
+  if(!w) return;
+  const n=Math.max(1,parseInt(w.dataset.fitrows)||1);
+  const mc=document.getElementById('main-content');
+  const aplicar=(h)=>{
+    const compacto=h<40; // linhas muito baixas: esconde o "M · 16 anos" (continua no balão ao passar o rato)
+    w.querySelectorAll('.fite-sub').forEach(e=>{e.style.display=compacto?'none':'';});
+    w.querySelectorAll('tbody tr').forEach(tr=>{tr.style.height=h+'px';});
+  };
+  let h=56;
+  aplicar(h);
+  if(mc){
+    // reduz (ou aumenta) a altura das linhas até a página deixar de ter scroll
+    for(let k=0;k<6;k++){
+      const ov=mc.scrollHeight-mc.clientHeight;
+      if(ov>0&&h>26){h=Math.max(26,h-Math.ceil(ov/n));aplicar(h);}
+      else if(ov<=-n&&h<56){h=Math.min(56,h+Math.floor(-ov/n));aplicar(h);}
+      else break;
+    }
+  }
+  if(!window._fiteResize){
+    window._fiteResize=true;
+    window.addEventListener('resize',()=>{clearTimeout(window._fiteRT);window._fiteRT=setTimeout(()=>{ if(document.querySelector('#aval-table-wrapper[data-fitrows]')) render(); },200);});
+  }
+}
+
 function renderFitescola(turma){
   if(!S.avaliacao) S.avaliacao={};
   const subId=filterAvaliacaoSub; // fitescola | fitescola1s | fitescola2s
@@ -1596,7 +1666,7 @@ function renderFitescola(turma){
   const backBar=(title,extra)=>'<div style="display:flex;align-items:center;gap:8px;margin-bottom:10px;flex-wrap:wrap">'
     +'<button type="button" class="btn fite-nav" data-view="" style="'+navStyle+'">← Testes</button>'
     +'<div style="flex:1;min-width:140px;font-size:14px;font-weight:700;color:var(--navy)">'+title+'</div>'+(extra||'')+'</div>';
-  const wrapT=(inner,maxW)=>'<div id="aval-table-wrapper" style="overflow:auto;max-height:calc(100vh - 280px);min-height:200px"><table style="width:100%;'+(maxW?'max-width:'+maxW+';':'')+'border-collapse:collapse;font-size:12px;table-layout:auto">'+inner+'</table></div>';
+  const wrapT=(inner,maxW,fixed)=>'<div id="aval-table-wrapper" style="overflow:auto;max-height:calc(100vh - 280px);min-height:200px"><table style="width:100%;'+(maxW?'max-width:'+maxW+';':'')+'border-collapse:collapse;font-size:12px;table-layout:'+(fixed?'fixed':'auto')+'">'+inner+'</table></div>';
   const tdS='padding:5px 8px;border:1px solid #e2e8f0;text-align:center;font-size:13px';
   const nT=FITESCOLA_TESTES.length;
   let fitBody='';
@@ -1632,15 +1702,32 @@ function renderFitescola(turma){
   } else {
     const t=FITESCOLA_TESTES.find(x=>x.id===view);const ix=FITESCOLA_TESTES.indexOf(t);
     const pv=FITESCOLA_TESTES[(ix+nT-1)%nT], nx=FITESCOLA_TESTES[(ix+1)%nT];
-    const rs=alunosInfo.map((al,i)=>{const val=al.res[t.id]??'';const ev=evOf(al,t);const bg=i%2===0?'#f8fafc':'#fff';
-      return '<tr style="background:'+bg+'" data-gen="'+al.gen+'" data-idade="'+(al.idade??'')+'">'
-        +'<td style="'+tdS+';color:#64748b;font-size:11px;width:34px">'+al.num+'</td>'
-        +'<td style="'+tdS+';text-align:left;font-weight:600">'+esc(al.nome)+'<div style="font-weight:400;color:#64748b;font-size:11px">'+(al.gen||'—')+' · '+(al.idade!==null?al.idade+' anos':'sem idade')+'</div></td>'
-        +'<td style="padding:3px;border:1px solid #e2e8f0;text-align:center"><input type="number" step="'+t.step+'" min="'+t.min+'" class="fite-input" data-nome="'+esc(al.nome)+'" data-teste="'+t.id+'" value="'+val+'" placeholder="—" style="width:80px;text-align:center;border:1px solid #e2e8f0;border-radius:5px;padding:5px 3px;font-size:14px"></td>'
-        +'<td class="fite-eval" style="'+tdS+';font-weight:700;font-size:12px;color:'+ev.color+';white-space:nowrap;min-width:90px">'+ev.label+'</td></tr>';}).join('');
+    // A lista de alunos reparte-se em 1–3 blocos lado a lado, para a grelha caber no ecrã sem scroll (computador)
+    const nAl=alunosInfo.length;
+    const hDisp=(typeof window!=='undefined'&&window.innerHeight)?window.innerHeight:800;
+    const availRows=Math.max(240,hDisp-446);
+    let blocos=1;
+    if(!mob){const rowsMax=Math.max(6,Math.floor(availRows/40));blocos=Math.min(3,Math.max(1,Math.ceil(nAl/rowsMax)));}
+    const porBloco=Math.max(1,Math.ceil(nAl/blocos));
+    const rowH=mob?0:Math.max(40,Math.min(56,Math.floor(availRows/porBloco)));
+    const celAl=(al,i,b)=>{const val=al.res[t.id]??'';const ev=evOf(al,t);const sep=b>0?';border-left:3px solid var(--navy)':'';
+      return '<td style="'+tdS+sep+';color:#64748b;font-size:11px;width:34px">'+al.num+'</td>'
+        +'<td style="'+tdS+';text-align:left;font-weight:600;padding:3px 8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="'+esc(al.nome)+' · '+(al.gen||'—')+(al.idade!==null?' · '+al.idade+' anos':'')+'">'+esc(al.nome)+'<div class="fite-sub" style="font-weight:400;color:#64748b;font-size:11px">'+(al.gen||'—')+' · '+(al.idade!==null?al.idade+' anos':'sem idade')+'</div></td>'
+        +'<td style="padding:3px;border:1px solid #e2e8f0;text-align:center"><input type="number" step="'+t.step+'" min="'+t.min+'" class="fite-input" data-nome="'+esc(al.nome)+'" data-teste="'+t.id+'" data-ord="'+i+'" data-gen="'+al.gen+'" data-idade="'+(al.idade??'')+'" value="'+val+'" placeholder="—" style="width:80px;text-align:center;border:1px solid #e2e8f0;border-radius:5px;padding:5px 3px;font-size:14px"></td>'
+        +'<td class="fite-eval" style="'+tdS+';font-weight:700;font-size:12px;color:'+ev.color+';white-space:nowrap;min-width:90px">'+ev.label+'</td>';};
+    let rs='';
+    for(let r=0;r<porBloco;r++){
+      rs+='<tr style="background:'+(r%2===0?'#f8fafc':'#fff')+(rowH?';height:'+rowH+'px':'')+'">';
+      for(let b=0;b<blocos;b++){const i=b*porBloco+r;rs+=i<nAl?celAl(alunosInfo[i],i,b):'<td colspan="4" style="border:0"></td>';}
+      rs+='</tr>';
+    }
+    const cabs=Array.from({length:blocos},(_,b)=>{const sp=b>0?';border-left:3px solid #fff':'';return '<th style="'+thL+';width:34px'+sp+'">#</th><th style="'+thL+'">Nome</th><th style="'+thS+'">Resultado</th><th style="'+thS+'">Análise</th>';}).join('');
+    const colg=Array.from({length:blocos},()=>'<col style="width:34px"><col><col style="width:96px"><col style="width:96px">').join('');
     fitBody=backBar(ICO[t.id]+' '+t.label+' <span style="font-weight:500;font-size:12px;color:var(--gray)">('+t.unit+')</span>',
         '<button type="button" class="btn fite-nav" data-view="'+pv.id+'" title="'+pv.label+'" style="'+navStyle+'">‹</button><button type="button" class="btn fite-nav" data-view="'+nx.id+'" title="'+nx.label+'" style="'+navStyle+'">›</button>')
-      +wrapT('<thead><tr><th style="'+thL+';width:34px">#</th><th style="'+thL+'">Nome</th><th style="'+thS+'">Resultado ('+t.unit+')</th><th style="'+thS+'">Análise</th></tr></thead><tbody>'+rs+'</tbody>','640px');
+      +(()=>{let w=wrapT('<colgroup>'+colg+'</colgroup><thead><tr>'+cabs+'</tr></thead><tbody>'+rs+'</tbody>',blocos>1?'':'640px',true);
+        if(!mob) w=w.replace('overflow:auto;max-height:calc(100vh - 280px);min-height:200px','overflow:visible').replace('<div id="aval-table-wrapper"','<div id="aval-table-wrapper" data-fitrows="'+porBloco+'"');
+        return w;})();
   }
 
   return `<div class="card">
@@ -1653,7 +1740,7 @@ function renderFitescola(turma){
     </div>
     ${view?`<div style="font-size:11px;color:var(--gray);margin-bottom:16px">Referências: <span style="color:#1d4ed8;font-weight:600">✓ Atlético</span> · <span style="color:var(--green);font-weight:600">OK = Saudável</span> · <span style="color:var(--red);font-weight:600">PM = Abaixo</span> · — = Sem resultado</div>`:''}
     ${fitBody}
-    ${view?`<div style="margin-top:16px">
+    ${view&&!FITESCOLA_TESTES.some(t=>t.id===view)?`<div style="margin-top:16px">
       <label style="font-size:11px;font-weight:700;color:var(--gray);text-transform:uppercase;letter-spacing:0.5px">Observações gerais</label>
       <textarea id="avalObs" rows="3" style="width:100%;margin-top:6px;border:1px solid var(--border);border-radius:6px;padding:8px;font-size:13px;box-sizing:border-box;resize:vertical" placeholder="Observações gerais sobre a turma...">${esc(dados.obs||'')}</textarea>
     </div>`:''}
@@ -2591,6 +2678,17 @@ function renderSem1AM(){
     </div>
   </div>`;
 }
+// Reparte uma lista de alunos em 1–3 blocos lado a lado (computador), pela altura e largura do ecrã
+function calcBlocosLista(nAl,minW,mob){
+  if(mob) return {blocos:1,porBloco:Math.max(1,nAl)};
+  const H=(typeof window!=='undefined'&&window.innerHeight)?window.innerHeight:800;
+  const W=(typeof window!=='undefined'&&window.innerWidth)?window.innerWidth:1400;
+  const rowsMax=Math.max(6,Math.floor(Math.max(240,H-420)/36));
+  const larg=Math.max(1,Math.floor((W-440)/minW));
+  const blocos=Math.max(1,Math.min(3,larg,Math.ceil(nAl/rowsMax)));
+  return {blocos,porBloco:Math.max(1,Math.ceil(nAl/blocos))};
+}
+
 // === 1º e 2º SEMESTRE: botões (Atividades Físicas | Conhecimentos | Atitudes e Valores | Grelha Final) ===
 function sem1Body(turma,dados,ativTitulos,finalTable,mob){
   const v=sem1View;
@@ -2604,35 +2702,42 @@ function sem1Body(turma,dados,ativTitulos,finalTable,mob){
   const tdS='padding:5px 8px;border:1px solid var(--border);text-align:center;font-size:13px';
   const thS='padding:8px 10px;text-align:center;color:#fff;font-weight:600;background:var(--navy);border:1px solid rgba(255,255,255,0.15);position:sticky;top:0;z-index:2';
   const wrap=(inner,max)=>`<div id="aval-table-wrapper" style="overflow:auto;max-height:calc(100vh - 300px);min-height:200px"><table style="width:100%;${max?'max-width:'+max+';':''}border-collapse:collapse;font-size:13px">${inner}</table></div>`;
+  // lista de alunos em blocos lado a lado (cada bloco é uma tabela; uma linha = um aluno). Telemóvel: tabela única como antes.
+  const listaBlocos=(rowsArr,theadInner,colgInner,minW,maxW)=>{
+    const {blocos,porBloco}=calcBlocosLista(rowsArr.length,minW,mob);
+    if(mob) return wrap(`<thead>${theadInner}</thead><tbody>${rowsArr.join('')}</tbody>`,maxW);
+    const tabs=Array.from({length:blocos},(_,b)=>`<table style="flex:1;min-width:0;border-collapse:collapse;font-size:13px;table-layout:fixed"><colgroup>${colgInner}</colgroup><thead>${theadInner}</thead><tbody>${rowsArr.slice(b*porBloco,(b+1)*porBloco).join('')}</tbody></table>`).join('');
+    return `<div id="aval-table-wrapper" data-fitrows="${porBloco}" style="display:flex;gap:16px;align-items:flex-start;overflow:visible${blocos===1&&maxW?';max-width:'+maxW:''}">${tabs}</div>`;
+  };
   if(v==='final') return barra('📋 Grelha Final <span style="font-weight:500;font-size:12px;color:var(--gray)">(todas as colunas editáveis; as alterações aparecem também nos botões)</span>')+finalTable;
   if(v==='conh'&&s2){
-    const rows=al.map((a,i)=>{const v1=sem1Dados.conhecClassif?.[a.nome]??'';const v2=dados.conhecClassif2s?.[a.nome]??'';
+    const rowsArr=al.map((a,i)=>{const v1=sem1Dados.conhecClassif?.[a.nome]??'';const v2=dados.conhecClassif2s?.[a.nome]??'';
       const n1=tem(v1)?parseFloat(v1):null,n2=tem(v2)?parseFloat(v2):null;const cnt=[n1,n2].filter(x=>x!==null).length;
       const media=cnt?Math.round(((n1??0)+(n2??0))/cnt*10)/10:'';const pts=media!==''?calcConhPontos(String(media),turma.ano):'';
-      return `<tr data-ano="${esc(turma.ano)}" data-conh1s="${esc(String(v1))}" style="background:${i%2?'var(--card)':'var(--gray2)'}"><td style="${tdS};color:var(--gray);font-size:11px;width:34px">${a.num}</td><td style="${tdS};text-align:left;font-weight:600">${esc(a.nome)}</td><td style="${tdS};font-weight:700;color:#92400e;background:#fef9f0">${tem(v1)?v1:'—'}</td><td style="${tdS};padding:3px;background:#fef3c7"><input type="number" min="0" max="${basico?100:20}" step="0.5" class="conh-classif2s" data-nome="${esc(a.nome)}" data-ano="${esc(turma.ano)}" value="${esc(String(v2))}" placeholder="—" style="width:84px;text-align:center;border:1px solid #fbbf24;border-radius:5px;padding:5px 3px;font-size:14px;background:transparent;color:#78350f"></td><td class="media-conhec-cell" style="${tdS};font-weight:700;color:#78350f;background:#fde68a">${media}</td><td class="conh-pontos" style="${tdS};font-weight:800;color:#365314;background:#fef08a">${pts===''?'':pts}</td></tr>`}).join('');
-    return barra('📚 Conhecimentos <span style="font-weight:500;font-size:12px;color:var(--gray)">(1º semestre importado; preenche o 2º, classificação de 0 a '+(basico?100:20)+')</span>')+wrap(`<thead><tr><th style="${thS};width:34px">#</th><th style="${thS};text-align:left">Nome</th><th style="${thS}">1º Semestre</th><th style="${thS}">2º Semestre</th><th style="${thS}">Média</th><th style="${thS}">Pontos</th></tr></thead><tbody>${rows}</tbody>`,'760px');
+      return `<tr data-ano="${esc(turma.ano)}" data-conh1s="${esc(String(v1))}" style="background:${i%2?'var(--card)':'var(--gray2)'}"><td style="${tdS};color:var(--gray);font-size:11px;width:34px">${a.num}</td><td style="${tdS};text-align:left;font-weight:600">${esc(a.nome)}</td><td style="${tdS};font-weight:700;color:#92400e;background:#fef9f0">${tem(v1)?v1:'—'}</td><td style="${tdS};padding:3px;background:#fef3c7"><input type="number" min="0" max="${basico?100:20}" step="0.5" class="conh-classif2s" data-nome="${esc(a.nome)}" data-ano="${esc(turma.ano)}" value="${esc(String(v2))}" placeholder="—" style="width:84px;text-align:center;border:1px solid #fbbf24;border-radius:5px;padding:5px 3px;font-size:14px;background:transparent;color:#78350f"></td><td class="media-conhec-cell" style="${tdS};font-weight:700;color:#78350f;background:#fde68a">${media}</td><td class="conh-pontos" style="${tdS};font-weight:800;color:#365314;background:#fef08a">${pts===''?'':pts}</td></tr>`});
+    return barra('📚 Conhecimentos <span style="font-weight:500;font-size:12px;color:var(--gray)">(1º semestre importado; preenche o 2º, classificação de 0 a '+(basico?100:20)+')</span>')+listaBlocos(rowsArr,`<tr><th style="${thS};width:34px">#</th><th style="${thS};text-align:left">Nome</th><th style="${thS}">1º Semestre</th><th style="${thS}">2º Semestre</th><th style="${thS}">Média</th><th style="${thS}">Pontos</th></tr>`,'<col style="width:34px"><col><col style="width:80px"><col style="width:104px"><col style="width:76px"><col style="width:76px">',520,'760px');
   }
   if(v==='conh'){
-    const rows=al.map((a,i)=>{const val=dados.conhecClassif?.[a.nome]??'';const pts=calcConhPontos(val,turma.ano);
-      return `<tr style="background:${i%2?'var(--card)':'var(--gray2)'}"><td style="${tdS};color:var(--gray);font-size:11px;width:34px">${a.num}</td><td style="${tdS};text-align:left;font-weight:600">${esc(a.nome)}</td><td style="${tdS};padding:3px"><input type="number" min="0" max="${basico?100:20}" step="0.5" class="conh-classif" data-nome="${esc(a.nome)}" data-ano="${esc(turma.ano)}" value="${esc(String(val))}" placeholder="—" style="width:84px;text-align:center;border:1px solid #86efac;border-radius:5px;padding:5px 3px;font-size:14px"></td><td class="conh-pontos" style="${tdS};font-weight:800;color:#365314;background:#fef08a">${pts===''?'':pts}</td></tr>`}).join('');
-    return barra('📚 Conhecimentos <span style="font-weight:500;font-size:12px;color:var(--gray)">(classificação de 0 a '+(basico?100:20)+')</span>')+wrap(`<thead><tr><th style="${thS};width:34px">#</th><th style="${thS};text-align:left">Nome</th><th style="${thS}">Classificação</th><th style="${thS}">Pontos</th></tr></thead><tbody>${rows}</tbody>`,'640px');
+    const rowsArr=al.map((a,i)=>{const val=dados.conhecClassif?.[a.nome]??'';const pts=calcConhPontos(val,turma.ano);
+      return `<tr style="background:${i%2?'var(--card)':'var(--gray2)'}"><td style="${tdS};color:var(--gray);font-size:11px;width:34px">${a.num}</td><td style="${tdS};text-align:left;font-weight:600">${esc(a.nome)}</td><td style="${tdS};padding:3px"><input type="number" min="0" max="${basico?100:20}" step="0.5" class="conh-classif" data-nome="${esc(a.nome)}" data-ano="${esc(turma.ano)}" value="${esc(String(val))}" placeholder="—" style="width:84px;text-align:center;border:1px solid #86efac;border-radius:5px;padding:5px 3px;font-size:14px"></td><td class="conh-pontos" style="${tdS};font-weight:800;color:#365314;background:#fef08a">${pts===''?'':pts}</td></tr>`});
+    return barra('📚 Conhecimentos <span style="font-weight:500;font-size:12px;color:var(--gray)">(classificação de 0 a '+(basico?100:20)+')</span>')+listaBlocos(rowsArr,`<tr><th style="${thS};width:34px">#</th><th style="${thS};text-align:left">Nome</th><th style="${thS}">Classificação</th><th style="${thS}">Pontos</th></tr>`,'<col style="width:34px"><col><col style="width:110px"><col style="width:84px">',420,'640px');
   }
   if(v==='atit'&&s2){
     const opts=(sel)=>`<option value="">—</option>${oV.map(o=>`<option value="${o}"${parseFloat(sel)===o?' selected':''}>${o}</option>`).join('')}`;
     const sel=(cls,a,val)=>`<td style="${tdS};padding:3px;background:#fef3c7"><select class="${cls}" data-nome="${esc(a.nome)}" style="width:68px;text-align:center;border:1px solid #fbbf24;border-radius:5px;padding:5px 3px;font-size:14px;font-weight:600;background:transparent;color:#6b2d0a;cursor:pointer">${opts(val)}</select></td>`;
-    const rows=al.map((a,i)=>{const r1=parseFloat(sem1Dados.atitResponsab?.[a.nome])||0,e1=parseFloat(sem1Dados.atitExigencia?.[a.nome])||0;const c1=(r1||e1)?Math.round((r1+e1)*10)/10:'';
+    const rowsArr=al.map((a,i)=>{const r1=parseFloat(sem1Dados.atitResponsab?.[a.nome])||0,e1=parseFloat(sem1Dados.atitExigencia?.[a.nome])||0;const c1=(r1||e1)?Math.round((r1+e1)*10)/10:'';
       const r2=parseFloat(dados.atitResponsab2s?.[a.nome])||0,e2=parseFloat(dados.atitExigencia2s?.[a.nome])||0;const c2=(r2||e2)?Math.round((r2+e2)*10)/10:'';
       const cs=[c1,c2].filter(x=>x!=='');const fin=cs.length?Math.round(cs.reduce((q,x)=>q+x,0)/cs.length*10)/10:'';
       const perc=(n)=>`<td class="perc-aulas-cell" data-turma="${turma.id}" data-nome="${esc(a.nome)}" data-sem="${n}" title="Ver detalhe de assiduidade" style="${tdS};font-weight:700;color:#1a2d4a;background:#e0f2fe;cursor:pointer">${calcPercAulasRealizadas(turma.id,a.nome,n)}</td>`;
-      return `<tr style="background:${i%2?'var(--card)':'var(--gray2)'}"><td style="${tdS};color:var(--gray);font-size:11px;width:34px">${a.num}</td><td style="${tdS};text-align:left;font-weight:600">${esc(a.nome)}</td>${perc(1)}<td style="${tdS};font-weight:700;color:#78350f;background:#fef9f0">${r1||'—'}</td><td style="${tdS};font-weight:700;color:#78350f;background:#fef9f0">${e1||'—'}</td><td class="atit-classif1s-cell" style="${tdS};font-weight:800;color:#fff;background:#78350f">${c1}</td>${perc(2)}${sel('atit-responsab2s',a,dados.atitResponsab2s?.[a.nome])}${sel('atit-exigencia2s',a,dados.atitExigencia2s?.[a.nome])}<td class="atit-classif2s-cell" style="${tdS};font-weight:800;color:#fff;background:#6b2d0a">${c2}</td><td class="atit-final-cell" style="${tdS};font-weight:800;color:#fff;background:#431407">${fin}</td></tr>`}).join('');
+      return `<tr style="background:${i%2?'var(--card)':'var(--gray2)'}"><td style="${tdS};color:var(--gray);font-size:11px;width:34px">${a.num}</td><td style="${tdS};text-align:left;font-weight:600">${esc(a.nome)}</td>${perc(1)}<td style="${tdS};font-weight:700;color:#78350f;background:#fef9f0">${r1||'—'}</td><td style="${tdS};font-weight:700;color:#78350f;background:#fef9f0">${e1||'—'}</td><td class="atit-classif1s-cell" style="${tdS};font-weight:800;color:#fff;background:#78350f">${c1}</td>${perc(2)}${sel('atit-responsab2s',a,dados.atitResponsab2s?.[a.nome])}${sel('atit-exigencia2s',a,dados.atitExigencia2s?.[a.nome])}<td class="atit-classif2s-cell" style="${tdS};font-weight:800;color:#fff;background:#6b2d0a">${c2}</td><td class="atit-final-cell" style="${tdS};font-weight:800;color:#fff;background:#431407">${fin}</td></tr>`});
     const h=(t,x)=>`<th style="${thS}"${x||''}>${t}</th>`;
-    return barra('🤝 Atitudes e Valores <span style="font-weight:500;font-size:12px;color:var(--gray)">(1º semestre importado; preenche o 2º)</span>')+wrap(`<thead><tr><th style="${thS};width:34px" rowspan="2">#</th><th style="${thS};text-align:left" rowspan="2">Nome</th><th style="${thS}" colspan="4">1º SEMESTRE</th><th style="${thS}" colspan="4">2º SEMESTRE</th><th style="${thS}" rowspan="2">Final</th></tr><tr>${h('% Aulas')}${h('Resp.')}${h('Exig.')}${h('Class.')}${h('% Aulas')}${h('Responsab. e Integridade')}${h('Exigência e Excelência')}${h('Class.')}</tr></thead><tbody>${rows}</tbody>`,'1100px');
+    return barra('🤝 Atitudes e Valores <span style="font-weight:500;font-size:12px;color:var(--gray)">(1º semestre importado; preenche o 2º)</span>')+listaBlocos(rowsArr,`<tr><th style="${thS};width:34px" rowspan="2">#</th><th style="${thS};text-align:left" rowspan="2">Nome</th><th style="${thS}" colspan="4">1º SEMESTRE</th><th style="${thS}" colspan="4">2º SEMESTRE</th><th style="${thS}" rowspan="2">Final</th></tr><tr>${h('% Aulas')}${h('Resp.')}${h('Exig.')}${h('Class.')}${h('% Aulas')}${h('Responsab. e Integridade')}${h('Exigência e Excelência')}${h('Class.')}</tr>`,'<col style="width:34px"><col><col style="width:60px"><col style="width:52px"><col style="width:52px"><col style="width:60px"><col style="width:60px"><col style="width:80px"><col style="width:80px"><col style="width:60px"><col style="width:60px">',1000,'1100px');
   }
   if(v==='atit'){
     const opts=(sel)=>`<option value="">—</option>${oV.map(o=>`<option value="${o}"${parseFloat(sel)===o?' selected':''}>${o}</option>`).join('')}`;
-    const rows=al.map((a,i)=>{const r=parseFloat(dados.atitResponsab?.[a.nome])||0,e=parseFloat(dados.atitExigencia?.[a.nome])||0;const fin=(r||e)?Math.round((r+e)*10)/10:'';
-      return `<tr style="background:${i%2?'var(--card)':'var(--gray2)'}"><td style="${tdS};color:var(--gray);font-size:11px;width:34px">${a.num}</td><td style="${tdS};text-align:left;font-weight:600">${esc(a.nome)}</td><td class="perc-aulas-cell" data-turma="${turma.id}" data-nome="${esc(a.nome)}" data-sem="1" title="Ver detalhe de assiduidade" style="${tdS};font-weight:700;color:#1a2d4a;background:#e0f2fe;cursor:pointer">${calcPercAulasRealizadas(turma.id,a.nome,1)}</td><td style="${tdS};padding:3px;background:#fef3c7"><select class="atit-responsab" data-nome="${esc(a.nome)}" style="width:72px;text-align:center;border:1px solid #fbbf24;border-radius:5px;padding:5px 3px;font-size:14px;font-weight:600;background:transparent;color:#6b2d0a;cursor:pointer">${opts(dados.atitResponsab?.[a.nome])}</select></td><td style="${tdS};padding:3px;background:#fef3c7"><select class="atit-exigencia" data-nome="${esc(a.nome)}" style="width:72px;text-align:center;border:1px solid #fbbf24;border-radius:5px;padding:5px 3px;font-size:14px;font-weight:600;background:transparent;color:#6b2d0a;cursor:pointer">${opts(dados.atitExigencia?.[a.nome])}</select></td><td class="atit-final-cell" style="${tdS};font-weight:800;color:#fff;background:#78350f">${fin}</td></tr>`}).join('');
-    return barra('🤝 Atitudes e Valores')+wrap(`<thead><tr><th style="${thS};width:34px">#</th><th style="${thS};text-align:left">Nome</th><th style="${thS}">% Aulas</th><th style="${thS}">Responsabilidade e Integridade</th><th style="${thS}">Exigência e Excelência</th><th style="${thS}">Class. Atitudes</th></tr></thead><tbody>${rows}</tbody>`,'860px');
+    const rowsArr=al.map((a,i)=>{const r=parseFloat(dados.atitResponsab?.[a.nome])||0,e=parseFloat(dados.atitExigencia?.[a.nome])||0;const fin=(r||e)?Math.round((r+e)*10)/10:'';
+      return `<tr style="background:${i%2?'var(--card)':'var(--gray2)'}"><td style="${tdS};color:var(--gray);font-size:11px;width:34px">${a.num}</td><td style="${tdS};text-align:left;font-weight:600">${esc(a.nome)}</td><td class="perc-aulas-cell" data-turma="${turma.id}" data-nome="${esc(a.nome)}" data-sem="1" title="Ver detalhe de assiduidade" style="${tdS};font-weight:700;color:#1a2d4a;background:#e0f2fe;cursor:pointer">${calcPercAulasRealizadas(turma.id,a.nome,1)}</td><td style="${tdS};padding:3px;background:#fef3c7"><select class="atit-responsab" data-nome="${esc(a.nome)}" style="width:100%;min-width:0;text-align:center;border:1px solid #fbbf24;border-radius:5px;padding:5px 3px;font-size:14px;font-weight:600;background:transparent;color:#6b2d0a;cursor:pointer">${opts(dados.atitResponsab?.[a.nome])}</select></td><td style="${tdS};padding:3px;background:#fef3c7"><select class="atit-exigencia" data-nome="${esc(a.nome)}" style="width:100%;min-width:0;text-align:center;border:1px solid #fbbf24;border-radius:5px;padding:5px 3px;font-size:14px;font-weight:600;background:transparent;color:#6b2d0a;cursor:pointer">${opts(dados.atitExigencia?.[a.nome])}</select></td><td class="atit-final-cell" style="${tdS};font-weight:800;color:#fff;background:#78350f">${fin}</td></tr>`});
+    return barra('🤝 Atitudes e Valores')+listaBlocos(rowsArr,`<tr><th style="${thS};font-size:11px;line-height:1.15;padding:6px 3px;width:34px">#</th><th style="${thS};font-size:11px;line-height:1.15;padding:6px 3px;text-align:left">Nome</th><th style="${thS};font-size:11px;line-height:1.15;padding:6px 3px">% Aulas</th><th style="${thS};font-size:11px;line-height:1.15;padding:6px 3px">Responsabilidade e Integridade</th><th style="${thS};font-size:11px;line-height:1.15;padding:6px 3px">Exigência e Excelência</th><th style="${thS};font-size:11px;line-height:1.15;padding:6px 3px">Class. Atitudes</th></tr>`,'<col style="width:30px"><col><col style="width:56px"><col style="width:76px"><col style="width:76px"><col style="width:62px">',470,'860px');
   }
   if(v==='ativ'){
     const PAL=[['#0ea5e9','#0369a1'],['#f97316','#c2410c'],['#16a34a','#166534'],['#a855f7','#7e22ce'],['#ec4899','#be185d'],['#d97706','#92400e'],['#14b8a6','#0f766e']];
@@ -2679,6 +2784,13 @@ function aidBody(turma,dados,finalTable,mob){
   const tdS='padding:5px 8px;border:1px solid var(--border);text-align:center;font-size:13px';
   const thS='padding:8px 10px;text-align:center;color:#fff;font-weight:600;background:var(--navy);border:1px solid rgba(255,255,255,0.15);position:sticky;top:0;z-index:2';
   const wrap=(inner,max)=>`<div id="aval-table-wrapper" style="overflow:auto;max-height:calc(100vh - 300px);min-height:200px"><table style="width:100%;${max?'max-width:'+max+';':''}border-collapse:collapse;font-size:13px">${inner}</table></div>`;
+  // lista de alunos em blocos lado a lado (cada bloco é uma tabela; uma linha = um aluno). Telemóvel: tabela única como antes.
+  const listaBlocos=(rowsArr,theadInner,colgInner,minW,maxW)=>{
+    const {blocos,porBloco}=calcBlocosLista(rowsArr.length,minW,mob);
+    if(mob) return wrap(`<thead>${theadInner}</thead><tbody>${rowsArr.join('')}</tbody>`,maxW);
+    const tabs=Array.from({length:blocos},(_,b)=>`<table style="flex:1;min-width:0;border-collapse:collapse;font-size:13px;table-layout:fixed"><colgroup>${colgInner}</colgroup><thead>${theadInner}</thead><tbody>${rowsArr.slice(b*porBloco,(b+1)*porBloco).join('')}</tbody></table>`).join('');
+    return `<div id="aval-table-wrapper" data-fitrows="${porBloco}" style="display:flex;gap:16px;align-items:flex-start;overflow:visible${blocos===1&&maxW?';max-width:'+maxW:''}">${tabs}</div>`;
+  };
   const card=(view,ico,tit,sub,c,p)=>`<button type="button" class="sem1-nav" data-view="${view}" style="font:inherit;color:#fff;background:linear-gradient(135deg,${c[0]},${c[1]});border:0;border-radius:14px;padding:${mob?'8px':'18px'};cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:${mob?6:12}px;text-align:center;box-shadow:0 2px 8px rgba(0,0,0,.2)"><span style="font-size:${mob?34:76}px;line-height:1">${ico}</span><b style="font-size:${mob?15:21}px;line-height:1.15">${tit}</b><span style="font-size:${mob?11:13}px;opacity:.92;line-height:1.25">${sub}</span>${p===undefined?'':`<span style="width:100%;max-width:220px;height:7px;border-radius:4px;background:rgba(255,255,255,.3);overflow:hidden;display:block"><i style="display:block;height:100%;width:${p}%;background:#fff"></i></span>`}</button>`;
   const grid=(n,inner)=>`<div style="display:grid;grid-template-columns:repeat(${mob?2:n},1fr);gap:12px;${mob?'grid-template-rows:repeat(2,minmax(0,1fr));height:calc(100vh - 410px);height:calc(100dvh - 410px);min-height:300px;':'grid-auto-rows:1fr;min-height:max(260px,calc(100vh - 340px));'}">${inner}</div>`;
   const nCamp=ks=>al.filter(a=>ks.some(([k])=>tem(dados[k]?.[a.nome]))).length;
@@ -2687,15 +2799,15 @@ function aidBody(turma,dados,finalTable,mob){
   if(v==='mod') return barra('🏃 Modalidades / Atividades <span style="font-weight:500;font-size:12px;color:var(--gray)">(escolhe o grupo)</span>','home')
     +grid(4,Object.keys(MODS).map(k=>{const m=MODS[k],n=nCamp(m.campos);return card(k,m.ico,m.tit,n+'/'+al.length+' alunos avaliados',m.c,pc(n))}).join(''));
   if(MODS[v]){const m=MODS[v];
-    const rows=al.map((a,i)=>`<tr data-ano="${esc(turma.ano)}" style="background:${i%2?'var(--card)':'var(--gray2)'}"><td style="${tdS};color:var(--gray);font-size:11px;width:34px">${a.num}</td><td style="${tdS};text-align:left;font-weight:600">${esc(a.nome)}</td>${m.campos.map(([k])=>`<td style="${tdS};padding:3px;background:#f0fdf4"><select class="aid-crit-select" data-campo="${k}" data-nome="${esc(a.nome)}" style="width:120px;text-align:center;border:1px solid #86efac;border-radius:5px;padding:5px 3px;font-size:13px;font-weight:600;background:transparent;color:#14532d;cursor:pointer"><option value="">—</option>${NIV.map(n=>`<option value="${n}"${dados[k]?.[a.nome]===n?' selected':''}>${n}</option>`).join('')}</select></td>`).join('')}</tr>`).join('');
-    return barra(m.ico+' '+m.tit,'mod')+wrap(`<thead><tr><th style="${thS};width:34px">#</th><th style="${thS};text-align:left">Nome</th>${m.campos.map(([k,l])=>`<th style="${thS}">${l}</th>`).join('')}</tr></thead><tbody>${rows}</tbody>`,m.campos.length>1?'720px':'520px');
+    const rowsArr=al.map((a,i)=>`<tr data-ano="${esc(turma.ano)}" style="background:${i%2?'var(--card)':'var(--gray2)'}"><td style="${tdS};color:var(--gray);font-size:11px;width:34px">${a.num}</td><td style="${tdS};text-align:left;font-weight:600">${esc(a.nome)}</td>${m.campos.map(([k])=>`<td style="${tdS};padding:3px;background:#f0fdf4"><select class="aid-crit-select" data-campo="${k}" data-nome="${esc(a.nome)}" style="width:100%;min-width:0;text-align:center;border:1px solid #86efac;border-radius:5px;padding:3px 2px;font-size:13px;font-weight:600;background:transparent;color:#14532d;cursor:pointer"><option value="">—</option>${NIV.map(n=>`<option value="${n}"${dados[k]?.[a.nome]===n?' selected':''}>${n}</option>`).join('')}</select></td>`).join('')}</tr>`);
+    return barra(m.ico+' '+m.tit,'mod')+listaBlocos(rowsArr,`<tr><th style="${thS};width:34px">#</th><th style="${thS};text-align:left">Nome</th>${m.campos.map(([k,l])=>`<th style="${thS}">${l}</th>`).join('')}</tr>`,'<col style="width:34px"><col>'+m.campos.map(()=>'<col style="width:118px">').join(''),m.campos.length>1?540:340,m.campos.length>1?'720px':'520px');
   }
   if(v==='atit'){
     const opts=sel=>`<option value="">—</option>${oV.map(o=>`<option value="${o}"${parseFloat(sel)===o?' selected':''}>${o}</option>`).join('')}`;
-    const sel=(cls,a,val)=>`<td style="${tdS};padding:3px;background:#fef3c7"><select class="${cls}" data-nome="${esc(a.nome)}" style="width:72px;text-align:center;border:1px solid #fbbf24;border-radius:5px;padding:5px 3px;font-size:14px;font-weight:600;background:transparent;color:#6b2d0a;cursor:pointer">${opts(val)}</select></td>`;
-    const rows=al.map((a,i)=>{const r=parseFloat(dados.aidResponsab?.[a.nome])||0,e=parseFloat(dados.aidExigencia?.[a.nome])||0;const fin=(r||e)?Math.round((r+e)*10)/10:'';
-      return `<tr data-ano="${esc(turma.ano)}" style="background:${i%2?'var(--card)':'var(--gray2)'}"><td style="${tdS};color:var(--gray);font-size:11px;width:34px">${a.num}</td><td style="${tdS};text-align:left;font-weight:600">${esc(a.nome)}</td>${sel('aid-responsab',a,dados.aidResponsab?.[a.nome])}${sel('aid-exigencia',a,dados.aidExigencia?.[a.nome])}<td class="aid-atit-final" style="${tdS};font-weight:800;color:#fff;background:#431407">${fin}</td></tr>`}).join('');
-    return barra('🤝 Atitudes e Valores','home')+wrap(`<thead><tr><th style="${thS};width:34px">#</th><th style="${thS};text-align:left">Nome</th><th style="${thS}">Responsabilidade e Integridade</th><th style="${thS}">Exigência e Excelência</th><th style="${thS}">Class. Atitudes</th></tr></thead><tbody>${rows}</tbody>`,'760px');
+    const sel=(cls,a,val)=>`<td style="${tdS};padding:3px;background:#fef3c7"><select class="${cls}" data-nome="${esc(a.nome)}" style="width:100%;min-width:0;text-align:center;border:1px solid #fbbf24;border-radius:5px;padding:3px 2px;font-size:14px;font-weight:600;background:transparent;color:#6b2d0a;cursor:pointer">${opts(val)}</select></td>`;
+    const rowsArr=al.map((a,i)=>{const r=parseFloat(dados.aidResponsab?.[a.nome])||0,e=parseFloat(dados.aidExigencia?.[a.nome])||0;const fin=(r||e)?Math.round((r+e)*10)/10:'';
+      return `<tr data-ano="${esc(turma.ano)}" style="background:${i%2?'var(--card)':'var(--gray2)'}"><td style="${tdS};color:var(--gray);font-size:11px;width:34px">${a.num}</td><td style="${tdS};text-align:left;font-weight:600">${esc(a.nome)}</td>${sel('aid-responsab',a,dados.aidResponsab?.[a.nome])}${sel('aid-exigencia',a,dados.aidExigencia?.[a.nome])}<td class="aid-atit-final" style="${tdS};font-weight:800;color:#fff;background:#431407">${fin}</td></tr>`});
+    return barra('🤝 Atitudes e Valores','home')+listaBlocos(rowsArr,`<tr><th style="${thS};font-size:11px;line-height:1.15;padding:6px 3px;width:34px">#</th><th style="${thS};font-size:11px;line-height:1.15;padding:6px 3px;text-align:left">Nome</th><th style="${thS};font-size:11px;line-height:1.15;padding:6px 3px">Responsabilidade e Integridade</th><th style="${thS};font-size:11px;line-height:1.15;padding:6px 3px">Exigência e Excelência</th><th style="${thS};font-size:11px;line-height:1.15;padding:6px 3px">Class. Atitudes</th></tr>`,'<col style="width:30px"><col><col style="width:100px"><col style="width:100px"><col style="width:72px">',450,'760px');
   }
   // home
   const todos=Object.values(MODS).flatMap(m=>m.campos);
@@ -3317,7 +3429,7 @@ function renderAvaliacaoSub(turma){
       </div>
     </div>
     ${mainBlock}
-    ${s1tab?`<div style="margin-top:16px">
+    ${(s1tab&&!((filterAvaliacaoSub!=='aid'&&(sem1View==='conh'||sem1View==='atit'))||(filterAvaliacaoSub==='aid'&&sem1View!=='final')))?`<div style="margin-top:16px">
       <label style="font-size:11px;font-weight:700;color:var(--gray);text-transform:uppercase;letter-spacing:0.5px">Observações gerais</label>
       <textarea id="avalObs" rows="3" style="width:100%;margin-top:6px;border:1px solid var(--border);border-radius:6px;padding:8px;font-size:13px;box-sizing:border-box;resize:vertical" placeholder="Observações gerais sobre a turma...">${esc(dados.obs||'')}</textarea>
     </div>`:''}
@@ -8917,6 +9029,8 @@ function attachEvents(){
   document.querySelectorAll('.sem1-nav').forEach(b=>b.addEventListener('click',()=>{ sem1View=b.dataset.view||'home'; sem1EditNomes=false; render(); }));
   document.querySelectorAll('.sem1-edit').forEach(b=>b.addEventListener('click',()=>{ sem1EditNomes=!sem1EditNomes; render(); }));
 
+  fitFiteTabela(); // tabela de um teste FITESCOLA: ajusta a altura das linhas para caber no ecrã
+
   // FITESCOLA: navegação entre botões de teste / grelha final / resumo
   document.querySelectorAll('.fite-nav').forEach(b=>b.addEventListener('click',()=>{ fitView=b.dataset.view||null; render(); }));
 
@@ -8927,6 +9041,11 @@ function attachEvents(){
       if(e.key==='Enter'){
         e.preventDefault();
         const testeId=el.dataset.teste;
+        if(el.dataset.ord!==undefined){ // vista por teste (blocos lado a lado): aluno seguinte pela ordem da lista
+          const prox=document.querySelector('.fite-input[data-teste="'+testeId+'"][data-ord="'+(parseInt(el.dataset.ord)+1)+'"]');
+          if(prox) prox.focus();
+          return;
+        }
         const allInputs=[...document.querySelectorAll('.fite-input[data-teste="'+testeId+'"]')];
         const idx=allInputs.indexOf(el);
         if(idx>=0 && idx<allInputs.length-1) allInputs[idx+1].focus();
@@ -8938,8 +9057,8 @@ function attachEvents(){
       // Ler género e idade dos data attributes da linha
       const row=el.closest('tr');
       if(!row) return;
-      const gen=(row.dataset.gen||'').toUpperCase();
-      const idadeRaw=parseInt(row.dataset.idade||'');
+      const gen=String(el.dataset.gen!==undefined?el.dataset.gen:(row.dataset.gen||'')).toUpperCase();
+      const idadeRaw=parseInt(el.dataset.idade!==undefined?el.dataset.idade:(row.dataset.idade||''));
       const idadeClamp=isNaN(idadeRaw)?null:Math.max(9,Math.min(18,idadeRaw));
       const ref=(gen==='M'||gen==='F')?(FITESCOLA_TB[gen]?.[idadeClamp]||FITESCOLA_TB[gen]?.[15]||null):null;
       const teste=FITESCOLA_TESTES.find(t=>t.id===testeId);
@@ -9733,7 +9852,24 @@ function attachEvents(){
 
       const wrapper=document.getElementById('aval-table-wrapper');
       if(!wrapper){ alert('Não foi possível encontrar a tabela.'); return; }
-      const table=wrapper.querySelector('table');
+      let table=wrapper.querySelector('table');
+      // vários blocos lado a lado: junta-os numa só tabela, pela ordem dos alunos
+      const _tabs=wrapper.querySelectorAll('table');
+      if(_tabs.length>1){
+        document.getElementById('pdfMergedTmp')?.remove();
+        const tmp=document.createElement('table'); tmp.id='pdfMergedTmp';
+        tmp.style.cssText='position:absolute;left:-99999px;top:0';
+        tmp.appendChild(_tabs[0].querySelector('thead').cloneNode(true));
+        const tb=document.createElement('tbody');
+        _tabs.forEach(t=>t.querySelectorAll('tbody tr').forEach(tr=>{
+          const c=tr.cloneNode(true);
+          const src=tr.querySelectorAll('input,select'), dst=c.querySelectorAll('input,select');
+          dst.forEach((e,i)=>{ if(src[i]) e.value=src[i].value; e.className=''; });   // sem classes: não entram na recolha de dados
+          tb.appendChild(c);
+        }));
+        tmp.appendChild(tb); document.body.appendChild(tmp); table=tmp;
+        setTimeout(()=>tmp.remove(),10000);
+      }
       if(!table){ alert('Tabela não encontrada.'); return; }
 
       const { jsPDF }=window.jspdf;
