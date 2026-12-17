@@ -150,6 +150,29 @@
   .sumario-textarea:focus{border-color:var(--blue)}
 .sumario-textarea[data-sumkey]{background:rgba(37,99,235,.06);border:1px solid #bfd3f2;border-radius:10px;box-shadow:0 4px 14px rgba(37,99,235,.16),inset 0 1px 2px rgba(15,23,42,.05);transition:box-shadow .15s,border-color .15s}
 .sumario-textarea[data-sumkey]:focus{background:rgba(37,99,235,.09);border-color:var(--blue);box-shadow:0 6px 20px rgba(37,99,235,.28),0 0 0 3px rgba(37,99,235,.15)}
+/* Calendário para ir a uma data (Sumários e Faltas) */
+.sumcal-ov{position:fixed;inset:0;background:rgba(15,23,42,.45);display:flex;align-items:center;justify-content:center;z-index:4000;padding:12px}
+.sumcal{width:min(340px,100%);background:var(--card);border-radius:12px;box-shadow:0 12px 40px rgba(0,0,0,.35);overflow:hidden}
+.sumcal-top{background:var(--navy);color:#fff;display:flex;align-items:center;justify-content:space-between;padding:10px 14px;font-size:13px;letter-spacing:.5px}
+.sumcal-x{background:none;border:0;color:#fff;font-size:24px;line-height:1;cursor:pointer;padding:0 4px}
+.sumcal-corpo{padding:12px 14px 14px}
+.sumcal-linha{display:flex;gap:6px;margin-bottom:10px}
+.sumcal-linha input{flex:1;min-width:0;font:inherit;padding:6px 8px;border:1px solid var(--border);border-radius:6px;background:var(--card);color:var(--txt)}
+.sumcal-nav{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;font-size:14px;color:var(--navy);text-transform:capitalize}
+.sumcal-nav button{background:var(--gray2);border:1px solid var(--border);border-radius:6px;width:36px;height:30px;font-size:18px;cursor:pointer;color:var(--txt)}
+.sumcal-sem,.sumcal-grelha{display:grid;grid-template-columns:repeat(7,1fr);gap:2px;text-align:center}
+.sumcal-sem span{font-size:11px;color:var(--gray);padding:4px 0;font-weight:600}
+.sumcal-dia{position:relative;font:inherit;font-size:13px;padding:8px 0;border:1px solid transparent;border-radius:6px;background:none;color:var(--txt);cursor:pointer}
+.sumcal-dia:hover{background:var(--sky)}
+.sumcal-dia.fora{color:var(--gray);opacity:.55}
+.sumcal-dia.tem{font-weight:800}
+.sumcal-dia.tem::after{content:"";position:absolute;bottom:3px;left:50%;width:5px;height:5px;margin-left:-2.5px;border-radius:50%;background:var(--blue)}
+.sumcal-dia.hoje{border-color:var(--blue)}
+.sumcal-dia.sel{background:var(--blue);color:#fff}
+.sumcal-dia.sel.tem::after{background:#fff}
+.sumcal-leg{font-size:11px;color:var(--gray);margin-top:8px;display:flex;align-items:center;gap:6px}
+.sumcal-leg i{width:6px;height:6px;border-radius:50%;background:var(--blue);display:inline-block}
+.sumcal-aviso{position:fixed;left:50%;bottom:28px;transform:translateX(-50%);background:#1a2d4a;color:#fff;padding:10px 18px;border-radius:20px;font-size:13px;z-index:4100;box-shadow:0 4px 16px rgba(0,0,0,.3);max-width:92vw;text-align:center}
   .alunos-faltas{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
   .aluno-btn{padding:4px 8px;border-radius:5px;border:1px solid var(--border);background:var(--gray2);cursor:pointer;font-size:11px;font-weight:500;transition:all 0.1s;user-select:none}
   .falta-fp{background:#fee2e2;border-color:#fca5a5;color:#991b1b}
@@ -1025,7 +1048,8 @@ let S = null;
 let currentTab='painel';
 let painelVista=null; // telemóvel: 'mod' (Modalidades Lecionadas) | 'resumo' (Avaliação — Resumo) | null (painel)
 let filterTurma='all';
-let filterPlanTurma=null; // turma selecionada na planificação
+let filterPlanTurma=null;
+let planEspacoAberto=null; // Planificação: null | 'E1 + E2' | 'G1' | 'G2' // turma selecionada na planificação
 let contadorAulasAberto=false; // painel do Contador de Aulas Planeadas (Plano Semanal)
 let sumAutoRestoreDone=false; // só faz a auto-restauração da última turma em Sumários uma vez por sessão
 
@@ -1551,7 +1575,7 @@ function fitFiteTabela(){
     // reduz (ou aumenta) a altura das linhas até a página deixar de ter scroll
     for(let k=0;k<6;k++){
       const ov=mc.scrollHeight-mc.clientHeight;
-      if(ov>0&&h>26){h=Math.max(26,h-Math.ceil(ov/n));aplicar(h);}
+      if(ov>0&&h>20){h=Math.max(20,h-Math.ceil(ov/n));aplicar(h);}
       else if(ov<=-n&&h<56){h=Math.min(56,h+Math.floor(-ov/n));aplicar(h);}
       else break;
     }
@@ -2740,11 +2764,11 @@ function sem1Body(turma,dados,ativTitulos,finalTable,mob){
     return barra('🤝 Atitudes e Valores')+listaBlocos(rowsArr,`<tr><th style="${thS};font-size:11px;line-height:1.15;padding:6px 3px;width:34px">#</th><th style="${thS};font-size:11px;line-height:1.15;padding:6px 3px;text-align:left">Nome</th><th style="${thS};font-size:11px;line-height:1.15;padding:6px 3px">% Aulas</th><th style="${thS};font-size:11px;line-height:1.15;padding:6px 3px">Responsabilidade e Integridade</th><th style="${thS};font-size:11px;line-height:1.15;padding:6px 3px">Exigência e Excelência</th><th style="${thS};font-size:11px;line-height:1.15;padding:6px 3px">Class. Atitudes</th></tr>`,'<col style="width:30px"><col><col style="width:56px"><col style="width:76px"><col style="width:76px"><col style="width:62px">',470,'860px');
   }
   if(v==='ativ'){
-    const PAL=[['#0ea5e9','#0369a1'],['#f97316','#c2410c'],['#16a34a','#166534'],['#a855f7','#7e22ce'],['#ec4899','#be185d'],['#d97706','#92400e'],['#14b8a6','#0f766e']];
+    const PAL=[['#0ea5e9','#0369a1'],['#f97316','#c2410c'],['#16a34a','#166534'],['#a855f7','#7e22ce'],['#ec4899','#be185d'],['#ca8a04','#854d0e'],['#14b8a6','#0f766e'],['#ef4444','#b91c1c'],['#6366f1','#3730a3'],['#65a30d','#365314'],['#06b6d4','#155e75'],['#d946ef','#86198f'],['#78716c','#292524'],['#b45309','#78350f']]; // 14 cores diferentes, uma por modalidade
     const cards=ativTitulos.slice(0,14).map((t,i)=>{
       const n=al.filter(a=>tem(dados.ativNotas?.[a.nome]?.[i])).length;
       const o=al.filter(a=>(dados.grelhaObs?.[i]?.[a.nome]||[]).some(tem)).length;
-      const p=al.length?Math.round(n/al.length*100):0;const [c1,c2]=PAL[i%7];
+      const p=al.length?Math.round(n/al.length*100):0;const [c1,c2]=PAL[i%PAL.length];
       const base=`font:inherit;color:#fff;background:linear-gradient(135deg,${c1},${c2});border:0;border-radius:12px;padding:12px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;text-align:center;box-shadow:0 2px 6px rgba(0,0,0,.18)`;
       const pb=`<span style="width:100%;height:6px;border-radius:3px;background:rgba(255,255,255,.3);overflow:hidden;display:block"><i style="display:block;height:100%;width:${p}%;background:#fff"></i></span>`;
       const sub=`<span style="font-size:12px;opacity:.92">${n}/${al.length} com nota${o?' · '+o+' na grelha':''}</span>`;
@@ -5816,6 +5840,7 @@ td.dia-trancado.pausa .trancado-tit{color:#92400e}td.dia-trancado.pausa .trancad
       <select class="filter-select" id="filterTurmaS">${turmasOpts}</select>
       <button class="btn btn-sm" id="btnContadorAulas" title="Contador de aulas planeadas por modalidade, cruzado com a Previsão Anual Geral" style="display:flex;align-items:center;gap:5px">📊 ${contadorAulasAberto?'Ocultar':'Mostrar'} Contador</button>
       <div style="margin-left:auto;display:flex;align-items:center;gap:8px">
+        <button class="btn btn-sm" id="irDataPlanoBtn" title="Ir para uma data específica">📅 Data</button>
         <button class="btn btn-sm" id="prevWeek">◀ Anterior</button>
         <span style="font-size:12px;font-weight:600;color:var(--navy);min-width:230px;text-align:center">${semLabel}${isCurrentWeek?' <span style="font-size:10px;background:#dbeafe;color:#1d4ed8;padding:2px 7px;border-radius:10px;font-weight:600">Semana atual</span>':''}</span>
         <button class="btn btn-sm" id="nextWeek">Seguinte ▶</button>
@@ -5959,7 +5984,7 @@ function renderSumarios(){
           <button class="semestre-tab${filterSemestre==='all'?' active':''}" data-sem="all">Todos</button>
         </div>
         <span style="font-size:12px;color:var(--gray)">${aulasOrdenadas.length} aulas</span>
-        <button class="btn btn-primary" id="irHojeBtn" title="Ir para a aula mais pr\u00f3xima da data atual" style="margin-left:auto;display:flex;align-items:center;gap:8px;white-space:nowrap;padding:10px 20px;font-size:14px;font-weight:700;border-radius:9px">\u{1F4CD} Hoje</button>
+        <div style="margin-left:auto;display:flex;gap:8px"><button class="btn" id="irDataBtn" title="Ir para uma data específica" style="display:flex;align-items:center;gap:8px;white-space:nowrap;padding:10px 18px;font-size:14px;font-weight:700;border-radius:9px">📅 Data</button><button class="btn btn-primary" id="irHojeBtn" title="Ir para a aula mais pr\u00f3xima da data atual" style="display:flex;align-items:center;gap:8px;white-space:nowrap;padding:10px 20px;font-size:14px;font-weight:700;border-radius:9px">\u{1F4CD} Hoje</button></div>
       </div>
       <div class="faltas-legenda" style="margin-bottom:0;padding-bottom:8px;border-bottom:1px solid var(--border)">
         <span class="legenda-item"><span class="legenda-dot" style="background:#dc2626"></span><strong>FP</strong> Presença</span>
@@ -6017,7 +6042,7 @@ function renderSumariosTodasTurmas(turmasOpts){
           <button class="semestre-tab${filterSemestre==='all'?' active':''}" data-sem="all">Todos</button>
         </div>
         <span style="font-size:12px;color:var(--gray)">${aulasOrdenadas.length} aulas</span>
-        <button class="btn btn-primary" id="irHojeBtn" title="Ir para a aula mais pr\u00f3xima da data atual" style="margin-left:auto;display:flex;align-items:center;gap:8px;white-space:nowrap;padding:10px 20px;font-size:14px;font-weight:700;border-radius:9px">\u{1F4CD} Hoje</button>
+        <div style="margin-left:auto;display:flex;gap:8px"><button class="btn" id="irDataBtn" title="Ir para uma data específica" style="display:flex;align-items:center;gap:8px;white-space:nowrap;padding:10px 18px;font-size:14px;font-weight:700;border-radius:9px">📅 Data</button><button class="btn btn-primary" id="irHojeBtn" title="Ir para a aula mais pr\u00f3xima da data atual" style="display:flex;align-items:center;gap:8px;white-space:nowrap;padding:10px 20px;font-size:14px;font-weight:700;border-radius:9px">\u{1F4CD} Hoje</button></div>
       </div>
       <div class="faltas-legenda" style="margin-bottom:0;padding-bottom:8px;border-bottom:1px solid var(--border)">
         <span class="legenda-item"><span class="legenda-dot" style="background:#dc2626"></span><strong>FP</strong> Presença</span>
@@ -6047,6 +6072,133 @@ function nomeCurto(nomeCompleto){
   return `${partes[0]} ${partes[partes.length-1]}`;
 }
 
+// === Calendário para ir a uma data (Sumários e Faltas) ===
+const MESES_PT=['janeiro','fevereiro','março','abril','maio','junho','julho','agosto','setembro','outubro','novembro','dezembro'];
+function isoLocalData(d){return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
+// 42 dias (6 semanas, segunda a domingo) do mês pedido; marca os dias com aulas, hoje e a data escolhida
+function sumCalGrelha(ano,mes,datas,sel,hoje){
+  const off=(new Date(ano,mes,1).getDay()+6)%7;
+  let h='';
+  for(let i=0;i<42;i++){
+    const d=new Date(ano,mes,1-off+i);
+    const iso=isoLocalData(d);
+    h+=`<button type="button" class="sumcal-dia${d.getMonth()!==mes?' fora':''}${datas.has(iso)?' tem':''}${iso===hoje?' hoje':''}${iso===sel?' sel':''}" data-iso="${iso}">${d.getDate()}</button>`;
+  }
+  return h;
+}
+function mostrarAvisoSumarios(txt){
+  document.querySelectorAll('.sumcal-aviso').forEach(e=>e.remove());
+  const a=document.createElement('div');a.className='sumcal-aviso';a.textContent=txt;
+  document.body.appendChild(a);setTimeout(()=>a.remove(),3200);
+}
+// Desloca a lista para a aula da data pedida (ou a mais próxima, preferindo as seguintes)
+function irParaDataSumario(iso){
+  const rows=[...document.querySelectorAll('.sumario-row[data-date]')];
+  if(!rows.length) return null;
+  let best=null,bestDiff=Infinity;
+  rows.forEach(row=>{
+    const dt=row.dataset.date;
+    const diff=dt>=iso?(new Date(dt)-new Date(iso)):(new Date(iso)-new Date(dt))*2; // penaliza o passado
+    if(diff<bestDiff){bestDiff=diff;best=row;}
+  });
+  if(best){
+    // na vista "Todas as turmas", a 1.ª aula do dia leva também o cabeçalho do dia
+    const ant=best.previousElementSibling;
+    const alvo=(ant&&!ant.classList.contains('sumario-row'))?ant:best;
+    const cont=document.getElementById('main-content');
+    const fixo=cont?cont.querySelector('div[style*="position:sticky"]'):null;
+    alvo.style.scrollMarginTop=((fixo?fixo.offsetHeight:0)+10)+'px';   // não fica escondida sob o cabeçalho fixo
+    alvo.scrollIntoView({behavior:'smooth',block:'start'});
+    best.style.transition='box-shadow 0.3s';
+    best.style.boxShadow='0 0 0 3px #2563eb';
+    setTimeout(()=>{best.style.boxShadow='';},1800);
+  }
+  return best;
+}
+// Janela com calendário, usada nos Sumários e no Plano Semanal
+// cfg: {chave (memoriza a última data), datas:Set de dias a marcar, legenda, ir(iso)}
+function abrirCalendarioData(cfg){
+  document.getElementById('sumCalOv')?.remove();
+  const hoje=isoLocalData(new Date());
+  let sel=(window._calSel&&window._calSel[cfg.chave])||hoje;
+  let [y,m]=sel.split('-').map(Number); m-=1;
+  const ov=document.createElement('div');ov.id='sumCalOv';ov.className='sumcal-ov';
+  const tecla=e=>{if(e.key==='Escape') fechar();};
+  const fechar=()=>{ov.remove();document.removeEventListener('keydown',tecla);};
+  const ir=(iso)=>{
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(iso||'')) return;
+    (window._calSel=window._calSel||{})[cfg.chave]=iso; fechar();
+    cfg.ir(iso);
+  };
+  const desenhar=()=>{
+    ov.innerHTML=`<div class="sumcal" role="dialog" aria-label="Escolher data">
+      <div class="sumcal-top"><b>ESCOLHER DATA</b><button type="button" class="sumcal-x" data-fechar aria-label="Fechar">×</button></div>
+      <div class="sumcal-corpo">
+        <div class="sumcal-linha"><input type="date" id="sumCalInput" value="${sel}"><button type="button" class="btn btn-primary" data-ok>OK</button><button type="button" class="btn" data-hoje>Hoje</button></div>
+        <div class="sumcal-nav"><button type="button" data-mes="-1" aria-label="Mês anterior">‹</button><b>${MESES_PT[m]} de ${y}</b><button type="button" data-mes="1" aria-label="Mês seguinte">›</button></div>
+        <div class="sumcal-sem"><span>seg</span><span>ter</span><span>qua</span><span>qui</span><span>sex</span><span>sáb</span><span>dom</span></div>
+        <div class="sumcal-grelha">${sumCalGrelha(y,m,cfg.datas,sel,hoje)}</div>
+        <div class="sumcal-leg"><i></i> ${cfg.legenda||'dia com aulas'}</div>
+      </div></div>`;
+  };
+  ov.addEventListener('click',e=>{
+    if(e.target===ov||e.target.closest('[data-fechar]')){fechar();return;}
+    const mes=e.target.closest('[data-mes]');
+    if(mes){m+=parseInt(mes.dataset.mes);if(m<0){m=11;y--;}else if(m>11){m=0;y++;}desenhar();return;}
+    const dia=e.target.closest('[data-iso]');
+    if(dia){ir(dia.dataset.iso);return;}
+    if(e.target.closest('[data-hoje]')){ir(hoje);return;}
+    if(e.target.closest('[data-ok]')){ir(document.getElementById('sumCalInput').value);}
+  });
+  ov.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.id==='sumCalInput'){e.preventDefault();ir(e.target.value);}});
+  document.body.appendChild(ov);
+  document.addEventListener('keydown',tecla);
+  desenhar();
+}
+// Sumários e Faltas: marca os dias com aulas na lista e desloca-a para a data escolhida
+function abrirCalendarioSumarios(){
+  const datas=new Set([...document.querySelectorAll('.sumario-row[data-date]')].map(r=>r.dataset.date));
+  abrirCalendarioData({chave:'sumarios',datas,legenda:'dia com aulas',ir:(iso)=>{
+    const r=irParaDataSumario(iso);
+    if(!r) mostrarAvisoSumarios('Não há aulas para mostrar.');
+    else if(r.dataset.date!==iso) mostrarAvisoSumarios('Sem aulas a '+fmtDate(iso)+' — a mostrar '+fmtDate(r.dataset.date));
+  }});
+}
+// Plano Semanal: mostra a semana que contém a data escolhida (fim de semana → semana seguinte)
+function irParaDataPlano(iso){
+  const semanas=getSemanasLetivas();
+  if(!semanas.length){mostrarAvisoSumarios('Configure o Calendário Letivo para ver as semanas.');return;}
+  let idx=semanas.findIndex(sm=>sm.includes(iso));
+  let aviso='';
+  if(idx<0){
+    const dow=new Date(iso+'T12:00:00').getDay();
+    if(dow===0||dow===6){
+      // sábado/domingo: a semana seguinte (ou a última, se já não houver mais)
+      const prox=semanas.findIndex(sm=>sm[0]>iso);
+      idx=prox>=0?prox:semanas.length-1;
+    } else {
+      // fora das semanas letivas: a mais próxima, preferindo a seguinte
+      let best=0,bestDiff=Infinity;
+      semanas.forEach((sm,i)=>{
+        const ini=sm[0],fim=sm[sm.length-1];
+        const diff=iso<ini?(new Date(ini)-new Date(iso)):(new Date(iso)-new Date(fim))*2;
+        if(diff<bestDiff){bestDiff=diff;best=i;}
+      });
+      idx=best;
+    }
+    const sm=semanas[idx];
+    aviso=((dow===0||dow===6)?'Fim de semana':'Sem semana letiva nesse dia')+' — a mostrar a semana de '+fmtDate(sm[0])+' a '+fmtDate(sm[sm.length-1]);
+  }
+  currentWeekOffset=idx;
+  render();
+  if(aviso) mostrarAvisoSumarios(aviso);
+}
+function abrirCalendarioPlano(){
+  const datas=new Set();
+  getSemanasLetivas().forEach(sm=>sm.forEach(dt=>{if(dt&&!isFeriadoOrPausa(dt)) datas.add(dt);}));
+  abrirCalendarioData({chave:'plano',datas,legenda:'dia letivo',ir:irParaDataPlano});
+}
+
 function renderSumarioRow(a,turma,opts){
   opts=opts||{};
   const sum=S.sumarios[a.sumKey]||{};
@@ -6060,7 +6212,7 @@ function renderSumarioRow(a,turma,opts){
   const semanas=getSemanasLetivas();
   const weekIdx=semanas.findIndex(sem=>sem.includes(a.dt));
   const weekKey=weekIdx>=0?semanas[weekIdx][0]:'';
-  const espacoRot=getEspacoRotacionado(a.data.espaco, weekIdx>=0?weekIdx:0);
+  const espacoRot=getEspacoAulaSemana(turma.id, a.slot, weekIdx, a.data.espaco); // igual ao Plano Semanal
   // Modalidade do Plano Semanal (só leitura aqui)
   const modalidade=(S.modalidadesSemana[weekKey]||{})[a.slot]||sum.modalidade||'';
   // Modalidade editável do sumário (campo independente)
@@ -6496,6 +6648,14 @@ function renderCfgModal(){
 }
 
 // === PLANIFICAÇÃO ===
+// Planificação (página inicial): os cartões dos espaços ocupam a altura que sobra no ecrã
+function fitPlanHome(){
+  const g=document.getElementById('planEspGrid'); if(!g) return;
+  const mc=document.getElementById('main-content'); if(!mc) return;
+  const topo=g.getBoundingClientRect().top-mc.getBoundingClientRect().top+mc.scrollTop;
+  g.style.height=Math.max(150,mc.clientHeight-topo-32)+'px';
+}
+
 function renderPlanificacao(){
   const todasMods=[...MODALIDADES].sort((a,b)=>a.localeCompare(b,'pt'));
   const espacosData={
@@ -6654,6 +6814,96 @@ function renderPlanificacao(){
     {l:'Total Aulas Previstas',v:p1+p2,c:'var(--blue)',i:'📆'},
   ];
 
+  // Botões por espaço (E1 + E2, G1, G2): cada um abre o quadro desse espaço
+  const prevTodos=getAulasPrevistasEspaco(turma.id);
+  const ESP_BTN={'E1 + E2':['#2563eb','#1d4ed8'],'G1':['#16a34a','#166534'],'G2':['#7c3aed','#5b21b6']};
+  const espAberto=(planEspacoAberto&&(espacosData[planEspacoAberto]||planEspacoAberto==='TOTAL'))?planEspacoAberto:null;
+  const mobP=isMobile();
+  // Total dos espaços: soma dos 3 espaços
+  const prevSoma=Object.values(prevTodos).reduce((a,v)=>({s1:a.s1+(v.s1||0),s2:a.s2+(v.s2||0)}),{s1:0,s2:0});
+  const botaoTotal=`<button type="button" data-planespaco="TOTAL" style="font:inherit;color:#fff;background:linear-gradient(135deg,#f59e0b,#b45309);border:0;border-radius:14px;padding:18px;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;text-align:center;box-shadow:0 2px 8px rgba(0,0,0,.2);${mobP?'':'grid-column:1 / -1;'}"><b style="font-size:26px">Total dos Espaços</b><span style="font-size:16px;opacity:.95;line-height:1.35">Previsto: ${prevSoma.s1} aulas ${lbl1} · ${prevSoma.s2} aulas ${lbl2}${is3p?' · 0 aulas '+lbl3:''}</span><span style="font-size:13px;opacity:.9">Modalidades · soma dos 3 espaços</span></button>`;
+  const botoesEsp=`<div id="planEspGrid" style="display:grid;grid-template-columns:repeat(${mobP?1:3},1fr);${mobP?'':'grid-template-rows:3fr 2fr;'}gap:14px;padding-top:12px;${mobP?'':'height:260px;'}">${Object.keys(espacosData).map(espaco=>{
+      const gk=espaco==='E1 + E2'?'E1+E2':espaco;
+      const pe=prevTodos[gk]||{s1:0,s2:0};
+      const c=ESP_BTN[espaco]||['#2563eb','#1d4ed8'];
+      const on=espAberto===espaco;
+      return `<button type="button" data-planespaco="${esc(espaco)}" aria-pressed="${on}" style="font:inherit;color:#fff;background:linear-gradient(135deg,${c[0]},${c[1]});border:0;border-radius:14px;padding:${espAberto?'12px 16px':'18px'};cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:${espAberto?4:10}px;text-align:center;box-shadow:${on?'0 0 0 4px rgba(37,99,235,.35),0 4px 14px rgba(0,0,0,.25)':'0 2px 8px rgba(0,0,0,.2)'};${espAberto&&!on?'opacity:.78;':''}"><b style="font-size:${espAberto?17:26}px">Espaço ${espaco}</b><span style="font-size:${espAberto?13:16}px;opacity:.95;line-height:1.35">Previsto: ${pe.s1} aulas ${lbl1} · ${pe.s2} aulas ${lbl2}${is3p?' · 0 aulas '+lbl3:''}</span></button>`;
+    }).join('')}${botaoTotal}</div>`;
+
+  // Vista de um espaço: só a informação desse espaço, a caber no ecrã (2 blocos lado a lado no computador)
+  let vistaEspaco='';
+  if(espAberto){
+    const isTot=espAberto==='TOTAL';
+    const espaco=espAberto;
+    const prevEsp=isTot?prevSoma:(prevTodos[espaco==='E1 + E2'?'E1+E2':espaco]||{s1:0,s2:0});
+    const calcRows=(esp)=>espacosData[esp].map(m=>{
+      const d1=getCountsMod(m,'1',esp), d2=getCountsMod(m,'2',esp), d3=is3p?getCountsMod(m,'3',esp):0;
+      const planKey=`${esp}__${m}`;
+      const p1v=parseInt(plan[planKey]?.previsto1s)||0, p2v=parseInt(plan[planKey]?.previsto2s)||0, p3v=is3p?(parseInt(plan[planKey]?.previsto3s)||0):0;
+      const ps1=getPlanoSemanalMod(m,'1',esp), ps2=getPlanoSemanalMod(m,'2',esp), ps3=is3p?getPlanoSemanalMod(m,'3',esp):0;
+      return {m,d1,d2,d3,dt:d1+d2+d3,p1:p1v,p2:p2v,p3:p3v,ps1,ps2,ps3};
+    });
+    // Total dos espaços: cada modalidade soma o que está nos 3 espaços (E1 + E2, G1 e G2)
+    const SOMA=['d1','d2','d3','dt','p1','p2','p3','ps1','ps2','ps3'];
+    const espacoRows=isTot?(()=>{
+      const acc={};
+      Object.keys(espacosData).forEach(esp=>calcRows(esp).forEach(r=>{
+        const a=acc[r.m]||(acc[r.m]=Object.assign({m:r.m},...SOMA.map(k=>({[k]:0}))));
+        SOMA.forEach(k=>{a[k]+=r[k];});
+      }));
+      return Object.values(acc);
+    })():calcRows(espaco);
+    const sm=k=>espacoRows.reduce((s,r)=>s+r[k],0);
+    const totP=[sm('p1'),sm('p2'),sm('p3')], totPS=[sm('ps1'),sm('ps2'),sm('ps3')], totD=[sm('d1'),sm('d2'),sm('d3')];
+    const nomes=Object.keys(espacosData).concat(['TOTAL']), idxE=nomes.indexOf(espaco);
+    const rotulo=k=>k==='TOTAL'?'Total dos Espaços':'Espaço '+k;
+    const ant=nomes[(idxE-1+nomes.length)%nomes.length], seg=nomes[(idxE+1)%nomes.length];
+    // (as células levam um único atributo style: no original havia dois e o 2.º era ignorado pelo browser, por isso as cores não apareciam)
+    const cel=(extra,txt)=>`<td style="text-align:center;padding:4px 3px;font-size:12px;border:1px solid var(--border);${extra}">${txt}</td>`;
+    const celT=(extra,txt)=>`<td style="text-align:center;padding:4px 3px;font-size:12px;font-weight:700;border:1px solid var(--border);background:#f8fafc;${extra}">${txt}</td>`;
+    const prevRO=r=>cel('color:var(--amber);font-weight:600;',r.p1||'')+cel('color:var(--amber);font-weight:600;',r.p2||'')+(is3p?cel('color:var(--amber);font-weight:600;',r.p3||''):'');
+    const rowHtml=r=>{
+      const over1=r.p1>0&&r.d1>r.p1, over2=r.p2>0&&r.d2>r.p2, over3=r.p3>0&&r.d3>r.p3;
+      const viol='color:#7c3aed;font-weight:600;';
+      const dado=(over,v)=>cel('color:'+(over?'var(--red)':'var(--green)')+';font-weight:600;',v||'');
+      return `<tr>
+        <td ${tdL}>${r.m}</td>
+        ${isTot?prevRO(r):(inputCell(espaco,r.m,'1',r.p1)+inputCell(espaco,r.m,'2',r.p2)+(is3p?inputCell(espaco,r.m,'3',r.p3):''))}
+        ${celT('color:var(--amber);',(r.p1+r.p2+r.p3)||'')}
+        ${cel(viol,r.ps1||'')}${cel(viol,r.ps2||'')}${is3p?cel(viol,r.ps3||''):''}
+        ${celT('color:#7c3aed;',(r.ps1+r.ps2+r.ps3)||'')}
+        ${dado(over1,r.d1)}${dado(over2,r.d2)}${is3p?dado(over3,r.d3):''}
+        ${celT('color:var(--blue);',r.dt||'')}
+      </tr>`;
+    };
+    const w0=is3p?20:25, wd=((100-w0)/(nDataCols*3)).toFixed(3);
+    const blocoCols=mobP?colGroup:'<colgroup><col style="width:'+w0+'%">'+Array.from({length:nDataCols*3},()=>'<col style="width:'+wd+'%">').join('')+'</colgroup>';
+    const thead=`<thead><tr>
+        <th rowspan="2" ${thGroup} style="text-align:left">Modalidade</th>
+        <th colspan="${nDataCols}" ${thGroup}>Previsão Anual Geral</th>
+        <th colspan="${nDataCols}" ${thGroup}>Planificação Concreta</th>
+        <th colspan="${nDataCols}" ${thGroup}>Aulas dadas</th>
+      </tr><tr>${subHeaders}</tr></thead>`;
+    const nB=mobP?1:2, por=Math.ceil(espacoRows.length/nB);
+    const blocos=Array.from({length:nB},(_,b)=>`<table style="flex:1;min-width:0;border-collapse:collapse;table-layout:fixed">${blocoCols}${thead}<tbody>${espacoRows.slice(b*por,(b+1)*por).map(rowHtml).join('')}</tbody></table>`).join('');
+    const chip=(tit,v,cor)=>`<div style="flex:1;min-width:${mobP?'100%':'0'};border:1px solid var(--border);border-left:4px solid ${cor};border-radius:10px;background:var(--card);padding:4px 12px"><div style="font-size:10px;color:var(--gray);font-weight:600;text-transform:uppercase;letter-spacing:.4px">${tit}</div><div style="font-size:14px;font-weight:700;color:${cor};line-height:1.2">${lbl1} ${v[0]||'—'} · ${lbl2} ${v[1]||'—'}${is3p?' · '+lbl3+' '+(v[2]||'—'):''} · Total ${(v[0]+v[1]+v[2])||'—'}</div></div>`;
+    vistaEspaco=`<div id="planCardEsp" style="padding-top:6px">
+      <style>
+      #planCardEsp td{padding-top:1px!important;padding-bottom:1px!important;line-height:1.2}
+      #planCardEsp .plan-input{padding:1px 2px!important;height:20px;font-size:12px!important}
+      #planCardEsp thead th{padding-top:3px!important;padding-bottom:3px!important;line-height:1.2}
+    </style>
+      <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px;flex-wrap:wrap">
+        <button class="btn" data-planvoltar style="font-weight:700">← Planificação</button>
+        <div style="flex:1;min-width:200px;display:flex;align-items:baseline;gap:12px;flex-wrap:wrap"><span style="font-size:20px;font-weight:700;color:var(--navy)">${esc(rotulo(espaco))}</span><span style="font-size:15px;font-weight:700;color:var(--amber)">Previsto: ${prevEsp.s1} aulas ${lbl1} · ${prevEsp.s2} aulas ${lbl2}${is3p?' · 0 aulas '+lbl3:''}</span></div>
+        <div style="display:flex;align-items:center;gap:6px"><button class="btn" data-plannav="${esc(ant)}" title="${esc(rotulo(ant))}" aria-label="Espaço anterior" style="font-weight:700;padding:7px 14px">‹</button><span style="font-size:12px;color:var(--gray);min-width:40px;text-align:center">${idxE+1} / ${nomes.length}</span><button class="btn" data-plannav="${esc(seg)}" title="${esc(rotulo(seg))}" aria-label="Espaço seguinte" style="font-weight:700;padding:7px 14px">›</button></div>
+      </div>
+      <div style="display:flex;gap:10px;margin-bottom:8px;flex-wrap:wrap">${chip('Previsão Anual Geral',totP,'#d97706')}${chip('Planificação Concreta (Plano Semanal)',totPS,'#7c3aed')}${chip('Aulas dadas',totD,'#16a34a')}</div>
+      <div id="aval-table-wrapper" ${mobP?'':`data-fitrows="${por}"`} style="display:flex;gap:16px;align-items:flex-start;overflow:${mobP?'auto':'visible'}">${blocos}</div>
+      <p style="font-size:11px;color:var(--gray);margin:6px 0 0">💡 Previsão Anual Geral: inserida manualmente · Planificação Concreta: do Plano Semanal · A vermelho: aulas dadas ultrapassam o previsto.</p>
+    </div>`;
+  }
+
   return `<div style="display:flex;flex-direction:column;min-height:100%">
     <div style="position:sticky;top:0;z-index:10;background:#f0f2f5;padding-bottom:8px">
       <div class="filter-bar">
@@ -6661,7 +6911,7 @@ function renderPlanificacao(){
         <select class="filter-select" id="filterPlanTurmaS" style="min-width:180px">${turmasOpts}</select>
         <button class="btn btn-primary" id="savePlanBtn" style="margin-left:auto">💾 Guardar</button>
       </div>
-      <div style="display:grid;grid-template-columns:repeat(${cardItems.length},1fr);gap:12px;margin-bottom:12px">
+      ${espAberto?'':`<div style="display:grid;grid-template-columns:repeat(${cardItems.length},1fr);gap:12px;margin-bottom:12px">
         ${cardItems.map(s=>`<div class="card" style="text-align:center;background:var(--gray2)">
           <div style="font-size:18px;margin-bottom:4px">${s.i}</div>
           <div style="font-size:11px;color:var(--gray);font-weight:600;text-transform:uppercase;letter-spacing:0.5px;margin-bottom:4px">${s.l}</div>
@@ -6674,7 +6924,7 @@ function renderPlanificacao(){
           ${colGroup}
           <thead>
             <tr>
-              <th rowspan="2" ${thGroup} style="text-align:left">Modalidade</th>
+              <th rowspan="2" ${thGroup} style="text-align:left">Total Previsão</th>
               <th colspan="${nDataCols}" ${thGroup}>Previsão Anual Geral</th>
               <th colspan="${nDataCols}" ${thGroup}>Planificação Anual Concreta</th>
               <th colspan="${nDataCols}" ${thGroup}>Aulas dadas</th>
@@ -6683,7 +6933,7 @@ function renderPlanificacao(){
           </thead>
           <tbody>
             <tr style="background:#f0f4ff">
-              <td ${tdL} style="font-weight:700;font-size:15px;border:1px solid var(--border);color:var(--navy)">Total de Todos os Espaços</td>
+              <td ${tdL} style="font-weight:700;font-size:15px;border:1px solid var(--border);color:var(--navy)">Total Aulas em Todos os Espaços</td>
               <td style="text-align:center;padding:6px 3px;font-size:16px;font-weight:700;border:1px solid var(--border);background:#f8fafc;color:var(--amber)">${totalP1global||'—'}</td>
               <td style="text-align:center;padding:6px 3px;font-size:16px;font-weight:700;border:1px solid var(--border);background:#f8fafc;color:var(--amber)">${totalP2global||'—'}</td>
               ${is3p?`<td style="text-align:center;padding:6px 3px;font-size:16px;font-weight:700;border:1px solid var(--border);background:#f8fafc;color:var(--amber)">${totalP3global||'—'}</td>`:''}
@@ -6700,88 +6950,12 @@ function renderPlanificacao(){
           </tbody>
         </table>
       </div>
-      </div>
+      </div>`}
     </div>
 
-    <div style="overflow-x:auto;padding-top:12px">
-    ${Object.entries(espacosData).map(([espaco,mods])=>{
-      const grupoKey=espaco==='E1 + E2'?'E1+E2':espaco;
-      const prevEsp=getAulasPrevistasEspaco(turma.id)[grupoKey]||{s1:0,s2:0};
-      const espacoRows=mods.map(m=>{
-        const d1=getCountsMod(m,'1',espaco), d2=getCountsMod(m,'2',espaco), d3=is3p?getCountsMod(m,'3',espaco):0;
-        const planKey=`${espaco}__${m}`;
-        const p1v=parseInt(plan[planKey]?.previsto1s)||0, p2v=parseInt(plan[planKey]?.previsto2s)||0, p3v=is3p?(parseInt(plan[planKey]?.previsto3s)||0):0;
-        const ps1=getPlanoSemanalMod(m,'1',espaco), ps2=getPlanoSemanalMod(m,'2',espaco), ps3=is3p?getPlanoSemanalMod(m,'3',espaco):0;
-        return {m,d1,d2,d3,dt:d1+d2+d3,p1:p1v,p2:p2v,p3:p3v,ps1,ps2,ps3};
-      });
-      const totP1=espacoRows.reduce((s,r)=>s+r.p1,0);
-      const totP2=espacoRows.reduce((s,r)=>s+r.p2,0);
-      const totP3=espacoRows.reduce((s,r)=>s+r.p3,0);
-      const totPS1=espacoRows.reduce((s,r)=>s+r.ps1,0);
-      const totPS2=espacoRows.reduce((s,r)=>s+r.ps2,0);
-      const totPS3=espacoRows.reduce((s,r)=>s+r.ps3,0);
-      const totD1=espacoRows.reduce((s,r)=>s+r.d1,0);
-      const totD2=espacoRows.reduce((s,r)=>s+r.d2,0);
-      const totD3=espacoRows.reduce((s,r)=>s+r.d3,0);
-      return `
-    <div class="card" style="margin-bottom:16px">
-      <div style="display:flex;align-items:baseline;gap:14px;margin-bottom:10px">
-        <div style="font-size:14px;font-weight:700;color:var(--navy)">Espaço ${espaco}</div>
-        <div style="font-size:16px;font-weight:700;color:var(--amber)">Previsto: ${prevEsp.s1} aulas ${lbl1} · ${prevEsp.s2} aulas ${lbl2}${is3p?' · 0 aulas '+lbl3:''}</div>
-      </div>
-      <div style="overflow:auto;max-height:320px;">
-      <table ${tableStyle}>
-        ${colGroup}
-        <thead style="position:sticky;top:0;z-index:2">
-          <tr>
-            <th rowspan="2" ${thGroup} style="text-align:left">Modalidade</th>
-            <th colspan="${nDataCols}" ${thGroup}>Previsão Anual Geral</th>
-            <th colspan="${nDataCols}" ${thGroup}>Planificação Anual Concreta (Plano Semanal)</th>
-            <th colspan="${nDataCols}" ${thGroup}>Aulas dadas</th>
-          </tr>
-          <tr>${subHeaders}</tr>
-        </thead>
-        <tbody>
-          <tr style="background:#f0f4ff;position:sticky;top:54px;z-index:1">
-            <td ${tdL} style="font-weight:700;font-size:13px;border:1px solid var(--border);color:var(--navy);background:#f0f4ff">Total</td>
-            <td style="text-align:center;padding:4px 3px;font-size:13px;font-weight:700;border:1px solid var(--border);background:#f0f4ff;color:var(--amber)">${totP1||'—'}</td>
-            <td style="text-align:center;padding:4px 3px;font-size:13px;font-weight:700;border:1px solid var(--border);background:#f0f4ff;color:var(--amber)">${totP2||'—'}</td>
-            ${is3p?`<td style="text-align:center;padding:4px 3px;font-size:13px;font-weight:700;border:1px solid var(--border);background:#f0f4ff;color:var(--amber)">${totP3||'—'}</td>`:''}
-            <td style="text-align:center;padding:4px 3px;font-size:13px;font-weight:700;border:1px solid var(--border);background:#f0f4ff;color:var(--amber)">${(totP1+totP2+totP3)||'—'}</td>
-            <td style="text-align:center;padding:4px 3px;font-size:13px;font-weight:700;border:1px solid var(--border);background:#f0f4ff;color:#7c3aed">${totPS1||'—'}</td>
-            <td style="text-align:center;padding:4px 3px;font-size:13px;font-weight:700;border:1px solid var(--border);background:#f0f4ff;color:#7c3aed">${totPS2||'—'}</td>
-            ${is3p?`<td style="text-align:center;padding:4px 3px;font-size:13px;font-weight:700;border:1px solid var(--border);background:#f0f4ff;color:#7c3aed">${totPS3||'—'}</td>`:''}
-            <td style="text-align:center;padding:4px 3px;font-size:13px;font-weight:700;border:1px solid var(--border);background:#f0f4ff;color:#7c3aed">${(totPS1+totPS2+totPS3)||'—'}</td>
-            <td style="text-align:center;padding:4px 3px;font-size:13px;font-weight:700;border:1px solid var(--border);background:#f0f4ff;color:var(--green)">${totD1||'—'}</td>
-            <td style="text-align:center;padding:4px 3px;font-size:13px;font-weight:700;border:1px solid var(--border);background:#f0f4ff;color:var(--green)">${totD2||'—'}</td>
-            ${is3p?`<td style="text-align:center;padding:4px 3px;font-size:13px;font-weight:700;border:1px solid var(--border);background:#f0f4ff;color:var(--green)">${totD3||'—'}</td>`:''}
-            <td style="text-align:center;padding:4px 3px;font-size:13px;font-weight:700;border:1px solid var(--border);background:#f0f4ff;color:var(--blue)">${(totD1+totD2+totD3)||'—'}</td>
-          </tr>
-          ${espacoRows.map(r=>{
-            const over1=r.p1>0&&r.d1>r.p1, over2=r.p2>0&&r.d2>r.p2, over3=r.p3>0&&r.d3>r.p3;
-            return `<tr>
-              <td ${tdL}>${r.m}</td>
-              ${inputCell(espaco,r.m,'1',r.p1)}
-              ${inputCell(espaco,r.m,'2',r.p2)}
-              ${is3p?inputCell(espaco,r.m,'3',r.p3):''}
-              <td ${tdTot} style="color:var(--amber)">${(r.p1+r.p2+r.p3)||''}</td>
-              <td ${tdC} style="color:#7c3aed;font-weight:600">${r.ps1||''}</td>
-              <td ${tdC} style="color:#7c3aed;font-weight:600">${r.ps2||''}</td>
-              ${is3p?`<td ${tdC} style="color:#7c3aed;font-weight:600">${r.ps3||''}</td>`:''}
-              <td ${tdTot} style="color:#7c3aed">${(r.ps1+r.ps2+r.ps3)||''}</td>
-              <td ${tdC} style="color:${over1?'var(--red)':'var(--green)'};font-weight:600">${r.d1||''}</td>
-              <td ${tdC} style="color:${over2?'var(--red)':'var(--green)'};font-weight:600">${r.d2||''}</td>
-              ${is3p?`<td ${tdC} style="color:${over3?'var(--red)':'var(--green)'};font-weight:600">${r.d3||''}</td>`:''}
-              <td ${tdTot} style="color:var(--blue)">${r.dt||''}</td>
-            </tr>`;
-          }).join('')}
-        </tbody>
-      </table>
-      </div>
-    </div>`;
-    }).join('')}
-    <p style="font-size:11px;color:var(--gray);margin-top:4px">💡 Previsão Anual Geral: inserida manualmente · Planificação Concreta: do Plano Semanal · A vermelho: aulas dadas ultrapassam o previsto.</p>
-  </div>
+    ${espAberto?vistaEspaco:botoesEsp}
+
+
   </div>`;
 }
 
@@ -8402,6 +8576,28 @@ function getEspacoRotacionado(espacoBase, weekIndex){
   return ESPACOS[(baseIdx + mapaIdx) % ESPACOS.length];
 }
 
+// Espaço de uma aula numa semana — a MESMA regra do Plano Semanal:
+// 1.º procura a turma no mapa de rotação ativo dessa semana (o espaço é a coluna onde a turma aparece);
+// só se não constar do mapa usa o horário base rodado (getEspacoRotacionado).
+function getEspacoAulaSemana(turmaId, slot, weekIdx, espacoBase){
+  const di=parseInt(String(slot).split('_')[0]), bi=parseInt(String(slot).split('_')[1]);
+  const si=ROT_BI_TO_SI[bi];
+  if(weekIdx>=0&&si>=0){
+    const mapaData=rotGetMapData(rotGetMapaParaSemana(weekIdx));
+    for(let ci=0;ci<ROT_COLS.length;ci++){
+      const val=(mapaData[di]&&mapaData[di][si]&&mapaData[di][si][ci]||'').trim();
+      if(!val) continue;
+      const t=S.turmas.find(t2=>{
+        const tn=(t2.nome||'').trim();
+        return tn===val||tn.includes(val)||val.includes(tn);
+      });
+      if(!t||t.id!=turmaId) continue;
+      return ROT_COLS[ci];
+    }
+  }
+  return getEspacoRotacionado(espacoBase, weekIdx>=0?weekIdx:0);
+}
+
 function getSemanasLetivas(){
   const cal=S.calendario;
   if(!cal||!cal.inicio||!cal.fim1s) return [];
@@ -8635,6 +8831,8 @@ function attachEvents(){
       const prevTab = currentTab;
       window._turmaAberta = null; // ao mudar de separador, voltar aos botões das turmas
       window._calView = null;     // idem no Calendário Letivo
+      reuniaoVista = null; filterReuniaoCat = 'todas'; // idem nas Reuniões e Cenas
+      planEspacoAberto = null;                          // idem na Planificação
       currentTab = el.dataset.tab;
       // Ao entrar no separador de Rotação, selecionar automaticamente o mapa da semana atual
       if(currentTab === 'rotacao' && prevTab !== 'rotacao') {
@@ -8814,6 +9012,8 @@ function attachEvents(){
   // Semanal
   const prevWeek=document.getElementById('prevWeek');
   if(prevWeek) prevWeek.addEventListener('click',()=>{currentWeekOffset=Math.max(0,currentWeekOffset-1);render();});
+  const irDataPlanoBtn=document.getElementById('irDataPlanoBtn');
+  if(irDataPlanoBtn) irDataPlanoBtn.addEventListener('click',abrirCalendarioPlano);
   const nextWeek=document.getElementById('nextWeek');
   if(nextWeek) nextWeek.addEventListener('click',()=>{const max=getSemanasLetivas().length-1;currentWeekOffset=Math.min(max,currentWeekOffset+1);render();});
   const btnContadorAulas=document.getElementById('btnContadorAulas');
@@ -8838,25 +9038,9 @@ function attachEvents(){
     el.addEventListener('click',()=>{filterSemestre=el.dataset.sem;render();});
   });
   const irHojeBtn=document.getElementById('irHojeBtn');
-  if(irHojeBtn) irHojeBtn.addEventListener('click',()=>{
-    const today=new Date().toISOString().slice(0,10);
-    const rows=[...document.querySelectorAll('.sumario-row[data-date]')];
-    if(!rows.length) return;
-    // Encontrar a linha cuja data é mais próxima de hoje (preferindo >= hoje)
-    let best=null, bestDiff=Infinity;
-    rows.forEach(row=>{
-      const dt=row.dataset.date;
-      const diff=dt>=today ? (new Date(dt)-new Date(today)) : (new Date(today)-new Date(dt))*2; // penaliza passado
-      if(diff<bestDiff){bestDiff=diff;best=row;}
-    });
-    if(best){
-      best.scrollIntoView({behavior:'smooth',block:'start'});
-      // Destaque visual breve
-      best.style.transition='box-shadow 0.3s';
-      best.style.boxShadow='0 0 0 3px #2563eb';
-      setTimeout(()=>{best.style.boxShadow='';},1800);
-    }
-  });
+  if(irHojeBtn) irHojeBtn.addEventListener('click',()=>{ irParaDataSumario(isoLocalData(new Date())); });
+  const irDataBtn=document.getElementById('irDataBtn');
+  if(irDataBtn) irDataBtn.addEventListener('click',abrirCalendarioSumarios);
   document.querySelectorAll('.sumario-textarea').forEach(el=>{
     el.addEventListener('input',e=>{
       const key=el.dataset.sumkey;
@@ -10272,6 +10456,26 @@ function attachEvents(){
   });
   const fPT=document.getElementById('filterPlanTurmaS');
   if(fPT) fPT.addEventListener('change',e=>{filterPlanTurma=e.target.value;render();});
+  // Planificação: abrir um espaço, passar ao anterior/seguinte e voltar. Os valores escritos são guardados antes de mudar.
+  const planGuardarInputs=()=>{
+    if(filterPlanTurma&&document.querySelector('.plan-input')){
+      if(!S.planificacao) S.planificacao={};
+      if(!S.planificacao[filterPlanTurma]) S.planificacao[filterPlanTurma]={};
+      document.querySelectorAll('.plan-input').forEach(el=>{
+        const espaco=el.dataset.espaco||''; const mod=el.dataset.mod; const sem=el.dataset.sem;
+        const planKey=espaco?`${espaco}__${mod}`:mod;
+        if(!S.planificacao[filterPlanTurma][planKey]) S.planificacao[filterPlanTurma][planKey]={};
+        S.planificacao[filterPlanTurma][planKey][`previsto${sem}s`]=parseInt(el.value)||0;
+      });
+      save();
+    }
+  };
+  const planIr=(v)=>{ planGuardarInputs(); planEspacoAberto=v; render(); };
+  document.querySelectorAll('[data-planespaco]').forEach(b=>b.addEventListener('click',()=>planIr(b.dataset.planespaco)));
+  document.querySelectorAll('[data-plannav]').forEach(b=>b.addEventListener('click',()=>planIr(b.dataset.plannav)));
+  document.querySelectorAll('[data-planvoltar]').forEach(b=>b.addEventListener('click',()=>planIr(null)));
+  fitPlanHome(); // botões da página inicial: ocupam o espaço que sobra
+
   const savePlanBtn=document.getElementById('savePlanBtn');
   if(savePlanBtn) savePlanBtn.addEventListener('click',()=>{
     if(!S.planificacao) S.planificacao={};
@@ -10558,6 +10762,14 @@ function attachEvents(){
   // Reuniões
   const addReuniaoBtn=document.getElementById('addReuniaoBtn');
   if(addReuniaoBtn) addReuniaoBtn.addEventListener('click',()=>{modal={type:'addReuniao'};render();});
+
+  // Reuniões: botões da página inicial e voltar
+  document.querySelectorAll('[data-reuvista]').forEach(btn=>{
+    btn.addEventListener('click',()=>{ const v=btn.dataset.reuvista; reuniaoVista=v; filterReuniaoCat=REUNIAO_CATEGORIAS.some(c=>c.id===v)?v:'todas'; render(); });
+  });
+  document.querySelectorAll('[data-reuvoltar]').forEach(btn=>{
+    btn.addEventListener('click',()=>{ reuniaoVista=null; filterReuniaoCat='todas'; render(); });
+  });
 
   // Tabs de categoria
   document.querySelectorAll('.reuniao-cat-tab').forEach(btn=>{
@@ -10873,8 +11085,45 @@ const REUNIAO_STATUS=['Agendada','Realizada','Cancelada'];
 
 let filterReuniaoCat='todas'; // tab activa
 
+// Reuniões e Cenas — página inicial com botões (como nos outros separadores)
+let reuniaoVista=null; // null = botões | 'todas' | id da categoria | 'decorrer' | 'finalizados'
+function renderReunioesHub(){
+  const mob=isMobile();
+  const R=S.reunioes||[];
+  const hoje=isoLocalData(new Date());
+  const simples=r=>r.categoria==='nota'||r.categoria==='outro';
+  const ag=R.filter(r=>r.status==='Agendada'&&!simples(r)).sort((a,b)=>a.data.localeCompare(b.data));
+  const prox=ag.find(r=>r.data>=hoje)||ag[0];
+  const fin=R.filter(r=>r.status==='Realizada'||r.status==='Cancelada');
+  const nReal=fin.filter(r=>r.status==='Realizada').length, nCanc=fin.length-nReal;
+  const pl=(n,s,p)=>n+' '+(n===1?s:p);
+  const cnt=id=>R.filter(r=>r.categoria===id);
+  const B=(v,ico,tit,l1,l2,c1,c2,span)=>`<button type="button" data-reuvista="${v}" style="font:inherit;color:#fff;background:linear-gradient(135deg,${c1},${c2});border:0;border-radius:14px;padding:${mob?'8px':'18px'};cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:${mob?4:10}px;text-align:center;box-shadow:0 2px 8px rgba(0,0,0,.2);grid-column:${span};min-height:0"><span style="font-size:${mob?32:68}px;line-height:1">${ico}</span><b style="font-size:${mob?15:21}px;line-height:1.15">${tit}</b><span style="font-size:${mob?11:14}px;opacity:.93;line-height:1.45">${l1}${l2?'<br>'+l2:''}</span></button>`;
+  const cat=(id,ico,tit,c1,c2)=>{
+    const lista=cnt(id),agend=lista.filter(r=>r.status==='Agendada').length;
+    return B(id,ico,tit,pl(lista.length,'registo','registos'),(id==='reuniao'||id==='evento')?pl(agend,'agendada','agendadas'):'',c1,c2,mob?'span 1':'span 2');
+  };
+  const grid=`display:grid;grid-template-columns:repeat(${mob?2:10},1fr);gap:${mob?10:14}px;${mob?'grid-template-rows:repeat(4,minmax(0,1fr));height:calc(100vh - 190px);height:calc(100dvh - 190px);min-height:420px':'grid-template-rows:1fr 1fr;min-height:max(400px,calc(100vh - 215px))'}`;
+  return `<div>
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;flex-wrap:wrap;gap:10px">
+      <div class="section-title" style="margin:0">🗣️ Reuniões e Cenas</div>
+      <button class="btn btn-primary" id="addReuniaoBtn">+ Adicionar</button>
+    </div>
+    <div style="${grid}">
+      ${cat('reuniao','🗣️','Reunião','#2563eb','#1d4ed8')}
+      ${cat('evento','🎉','Evento/Atividade','#f59e0b','#b45309')}
+      ${cat('nota','📝','Nota','#8b5cf6','#6d28d9')}
+      ${cat('outro','📌','Outro','#64748b','#334155')}
+      ${B('todas','📋','Todas',pl(R.length,'registo','registos'),'',  '#0d9488','#115e59',mob?'span 2':'span 2')}
+      ${B('decorrer','⏳','A Decorrer',pl(ag.length,'por realizar','por realizar'),prox?'Próxima: '+fmtDate(prox.data)+(prox.titulo?' · '+esc(prox.titulo):''):'','#f97316','#c2410c',mob?'span 1':'span 5')}
+      ${B('finalizados','✅','Finalizados',pl(nReal,'realizada','realizadas'),pl(nCanc,'cancelada','canceladas'),'#16a34a','#166534',mob?'span 1':'span 5')}
+    </div>
+  </div>`;
+}
+
 function renderReunioes(){
   if(!S.reunioes) S.reunioes=[];
+  if(reuniaoVista===null) return renderReunioesHub();
   const statusCores={
     'Agendada':'background:#dbeafe;color:#1e3a8a;border-color:#93c5fd',
     'Realizada':'background:#dcfce7;color:#14532d;border-color:#86efac',
@@ -10890,10 +11139,13 @@ function renderReunioes(){
   }).join('');
 
   const cat=REUNIAO_CATEGORIAS.find(c=>c.id===filterReuniaoCat);
-  const lista=(filterReuniaoCat==='todas'
-    ? S.reunioes.slice()
-    : S.reunioes.filter(r=>r.categoria===filterReuniaoCat)
-  ).sort((a,b)=>a.data.localeCompare(b.data));
+  const asc=(a,b)=>a.data.localeCompare(b.data);
+  const simplesR=r=>r.categoria==='nota'||r.categoria==='outro';
+  let lista;
+  if(reuniaoVista==='decorrer') lista=S.reunioes.filter(r=>r.status==='Agendada'&&!simplesR(r)).sort(asc);            // por realizar, as mais próximas primeiro
+  else if(reuniaoVista==='finalizados') lista=S.reunioes.filter(r=>r.status==='Realizada'||r.status==='Cancelada').sort((a,b)=>asc(b,a)); // as mais recentes primeiro
+  else lista=(filterReuniaoCat==='todas'?S.reunioes.slice():S.reunioes.filter(r=>r.categoria===filterReuniaoCat)).sort(asc);
+  const tituloVista=reuniaoVista==='decorrer'?'⏳ A Decorrer':reuniaoVista==='finalizados'?'✅ Finalizados':(filterReuniaoCat==='todas'?'📋 Todas':(cat.icon+' '+cat.label));
 
   const renderRow=(r)=>{
     const catInfo=REUNIAO_CATEGORIAS.find(c=>c.id===r.categoria)||REUNIAO_CATEGORIAS[0];
@@ -10934,7 +11186,7 @@ function renderReunioes(){
     </div>`;
   };
 
-  const emptyMsg=filterReuniaoCat==='todas'
+  const emptyMsg=reuniaoVista==='decorrer'?'Não há reuniões ou eventos por realizar.':reuniaoVista==='finalizados'?'Ainda não há reuniões ou eventos finalizados.':filterReuniaoCat==='todas'
     ?'Ainda não há registos. Usa o botão "+ Adicionar" para começar.'
     :`Nenhum registo de "${cat.label}" ainda. Clica em "+ Adicionar" para começar.`;
 
@@ -10942,10 +11194,12 @@ function renderReunioes(){
 
   return `<div>
     <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;flex-wrap:wrap;gap:10px">
-      <div class="section-title" style="margin:0">🗣️ Reuniões e Cenas</div>
+      <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;flex:1">
+        <button class="btn" data-reuvoltar style="font-weight:700">← Reuniões</button>
+        <div class="section-title" style="margin:0">${tituloVista} <span style="font-size:13px;font-weight:500;color:var(--gray)">(${lista.length})</span></div>
+      </div>
       <button class="btn btn-primary" id="addReuniaoBtn">+ Adicionar</button>
     </div>
-    <div style="display:flex;gap:8px;margin-bottom:16px;flex-wrap:wrap">${tabs}</div>
     ${rows}
   </div>`;
 }
